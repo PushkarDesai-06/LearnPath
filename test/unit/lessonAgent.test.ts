@@ -113,7 +113,7 @@ describe("runLessonAgent — validation pipeline (mocked runner)", () => {
     expect(error).toBeInstanceOf(ApiError);
     expect((error as ApiError).status).toBe(502);
     expect((error as ApiError).message).toContain(
-      "AI agent failed to produce valid output",
+      "couldn't produce a usable answer",
     );
   });
 
@@ -125,6 +125,20 @@ describe("runLessonAgent — validation pipeline (mocked runner)", () => {
     expect(run).toHaveBeenCalledTimes(2);
     expect(error).toBeInstanceOf(ApiError);
     expect((error as ApiError).status).toBe(502);
-    expect((error as ApiError).message).toContain("provider timeout");
+    // The provider's raw error is logged, never shown to the learner.
+    expect((error as ApiError).message).not.toContain("provider timeout");
+  });
+
+  it("gives up with a 504 once the shared deadline passes, without retrying", async () => {
+    const expired = vi.spyOn(AbortSignal, "timeout").mockReturnValue(AbortSignal.abort());
+    run.mockRejectedValue(new Error("aborted"));
+
+    const error = await runLessonAgent(INPUT).catch((e: unknown) => e);
+    expired.mockRestore();
+
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(run.mock.calls[0][2]).toMatchObject({ signal: expect.any(AbortSignal) });
+    expect(error).toBeInstanceOf(ApiError);
+    expect((error as ApiError).status).toBe(504);
   });
 });

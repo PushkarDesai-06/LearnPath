@@ -27,17 +27,32 @@ export function json(data: unknown, status = 200): NextResponse {
   return NextResponse.json(data, { status });
 }
 
+const DATABASE_UNAVAILABLE =
+  "We couldn't reach our database. Please try again in a moment.";
+const INTERNAL_ERROR = "Something went wrong on our side. Please try again.";
+
+/** Driver connection, selection and timeout failures: transient, worth a retry. */
+function isDatabaseUnavailable(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  return (
+    /^Mongo(Network|ServerSelection|NetworkTimeout|Pool|Topology)/.test(error.name) ||
+    error.name === "MongooseServerSelectionError"
+  );
+}
+
 function errorResponse(error: unknown): NextResponse {
   if (error instanceof ApiError) {
+    if (error.status >= 500) console.error("Route error:", error);
     return NextResponse.json(
       { error: error.message, details: error.details },
       { status: error.status },
     );
   }
   console.error("Unhandled route error:", error);
-  const message =
-    error instanceof Error ? error.message : "Internal server error";
-  return NextResponse.json({ error: message }, { status: 500 });
+  if (isDatabaseUnavailable(error)) {
+    return NextResponse.json({ error: DATABASE_UNAVAILABLE }, { status: 503 });
+  }
+  return NextResponse.json({ error: INTERNAL_ERROR }, { status: 500 });
 }
 
 /**

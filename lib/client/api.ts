@@ -1,7 +1,12 @@
 /**
  * Tiny client-side fetch helper. Same-origin requests send the session cookie
- * automatically. Throws an Error (with the server's message) on non-2xx, with a
- * `status` property so callers can special-case 401.
+ * automatically. Throws an ApiClientError (with a message safe to show the
+ * learner) on non-2xx or network failure, with a `status` property so callers
+ * can special-case 401. `status` is 0 when the request never reached the server.
+ *
+ * Only a JSON `{ error }` body from our own routes is trusted as the message.
+ * Anything else (Vercel's plain-text FUNCTION_INVOCATION_TIMEOUT page, a proxy's
+ * HTML) is replaced by a friendly message for its status code.
  */
 export class ApiClientError extends Error {
   status: number;
@@ -13,34 +18,61 @@ export class ApiClientError extends Error {
   }
 }
 
+const OFFLINE = "Couldn't reach LearnPath. Check your connection and try again.";
+
+function messageForStatus(status: number): string {
+  if (status === 401) return "Your session has expired. Please sign in again.";
+  if (status === 403) return "You don't have access to this.";
+  if (status === 404) return "We couldn't find what you were looking for.";
+  if (status === 408 || status === 504)
+    return "This is taking longer than expected. Please try again.";
+  if (status === 413) return "That's too large to send.";
+  if (status === 429) return "Too many requests. Please wait a moment and try again.";
+  if (status >= 500) return "Something went wrong on our side. Please try again.";
+  return `Request failed (${status}).`;
+}
+
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
+function serverMessage(data: unknown): string | undefined {
+  const error = (data as { error?: unknown } | null)?.error;
+  return typeof error === "string" && error.trim() ? error : undefined;
+}
+
 export async function api<T = unknown>(
   path: string,
   options: { method?: string; body?: unknown } = {},
 ): Promise<T> {
-  const res = await fetch(path, {
-    method: options.method ?? (options.body ? "POST" : "GET"),
-    headers: options.body ? { "content-type": "application/json" } : undefined,
-    body: options.body ? JSON.stringify(options.body) : undefined,
-  });
-
-  let data: unknown = null;
-  const text = await res.text();
-  if (text) {
-    try {
-      data = JSON.parse(text);
-    } catch {
-      data = { error: text };
-    }
+  let res: Response;
+  let text: string;
+  try {
+    res = await fetch(path, {
+      method: options.method ?? (options.body ? "POST" : "GET"),
+      headers: options.body ? { "content-type": "application/json" } : undefined,
+      body: options.body ? JSON.stringify(options.body) : undefined,
+    });
+    text = await res.text();
+  } catch {
+    throw new ApiClientError(0, OFFLINE);
   }
 
+  const data = text ? parseJson(text) : null;
+
   if (!res.ok) {
-    const message =
-      (data as { error?: string })?.error ?? `Request failed (${res.status})`;
     throw new ApiClientError(
       res.status,
-      message,
-      (data as { details?: unknown })?.details,
+      serverMessage(data) ?? messageForStatus(res.status),
+      (data as { details?: unknown } | null)?.details,
     );
+  }
+  if (text && data === null) {
+    throw new ApiClientError(res.status, messageForStatus(500));
   }
   return data as T;
 }
