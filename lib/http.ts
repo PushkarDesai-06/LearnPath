@@ -36,6 +36,7 @@ function isDatabaseUnavailable(error: unknown): boolean {
   if (!(error instanceof Error)) return false;
   return (
     /^Mongo(Network|ServerSelection|NetworkTimeout|Pool|Topology)/.test(error.name) ||
+    error.name === "PoolClearedOnNetworkError" ||
     error.name === "MongooseServerSelectionError"
   );
 }

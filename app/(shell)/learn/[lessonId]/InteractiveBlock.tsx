@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { MousePointerClick } from "lucide-react";
-import { api } from "@/lib/client/api";
+import { api, isTransientError } from "@/lib/client/api";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StatusIcon } from "@/components/StatusIcon";
 import { useThemeCycle } from "@/components/useThemeCycle";
@@ -52,7 +52,11 @@ export function InteractiveBlock({
           if (next && next !== "pending") setStatus(next);
           else timer = setTimeout(poll, Date.now() >= slowAt ? SLOW_POLL_MS : POLL_MS);
         })
-        .catch(() => active && setStatus("failed"));
+        .catch((error) => {
+          if (!active) return;
+          if (isTransientError(error)) timer = setTimeout(poll, SLOW_POLL_MS);
+          else setStatus("failed");
+        });
     };
     timer = setTimeout(poll, POLL_MS);
     return () => {

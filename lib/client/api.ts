@@ -18,6 +18,13 @@ export class ApiClientError extends Error {
   }
 }
 
+/** Worth trying again later: offline, a timeout, rate limiting, or a server-side failure. */
+export function isTransientError(error: unknown): boolean {
+  if (!(error instanceof ApiClientError)) return true;
+  const { status } = error;
+  return status === 0 || status === 408 || status === 429 || status >= 500;
+}
+
 const OFFLINE = "Couldn't reach LearnPath. Check your connection and try again.";
 
 function messageForStatus(status: number): string {

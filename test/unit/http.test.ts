@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { z } from "zod";
 import {
   ApiError,
@@ -85,6 +85,20 @@ describe("json + handler envelopes", () => {
     const res = await route(jsonRequest("{}"));
     expect(res.status).toBe(500);
   });
+
+  it.each(["MongoNetworkTimeoutError", "MongoServerSelectionError", "PoolClearedOnNetworkError"])(
+    "handler maps the driver's %s to a friendly 503",
+    async (name) => {
+      const quiet = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      const route = handler(async () => {
+        throw Object.assign(new Error("socket hang up"), { name });
+      });
+      const res = await route(jsonRequest("{}"));
+      expect(res.status).toBe(503);
+      expect((await res.json()).error).toMatch(/couldn't reach our database/);
+      quiet.mockRestore();
+    },
+  );
 
   it("handler passes through a successful response", async () => {
     const route = handler(async () => json({ hello: "world" }));
