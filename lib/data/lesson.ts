@@ -17,7 +17,7 @@ import {
 } from "@/lib/server/curriculumLocate";
 import { isLessonReady } from "@/lib/server/lessonReady";
 import type { BlockVariantDTO, LessonBlockDTO, LessonView } from "@/lib/data/types";
-import { lessonRetryState } from "@/lib/jobs/lessonPolicy";
+import { dueJob, lessonRetryState, type LessonJob } from "@/lib/jobs/lessonPolicy";
 import { conflict } from "@/lib/http";
 import { requireLessonAccess } from "@/lib/server/lessonAccess";
 import { blockKey, stylesFor } from "@/lib/domain/variants";
@@ -126,12 +126,15 @@ export async function readLessonView(
  * Read, enqueueing generation when the lesson isn't renderable: on first open
  * insert a `generating` placeholder (the unique index dedups concurrent opens),
  * and repair content-less legacy docs. Failed jobs require an explicit retry.
- * The worker (`lib/jobs/lessonWorker.ts`) does the actual generation.
+ *
+ * Every call also hands `onJobDue` any job this lesson is waiting on that nobody
+ * is running (just queued, or its last run died). The poller calls this every
+ * few seconds, so a dead run is picked up again without a cron or a worker.
  */
 export async function ensureLessonQueued(
   userId: ObjectId,
   lessonRef: string,
-  retry = false,
+  { retry = false, onJobDue }: { retry?: boolean; onJobDue: (job: LessonJob) => void },
 ): Promise<LessonView | null> {
   const located = await locateLesson(userId, lessonRef);
   if (!located) return null;
@@ -144,8 +147,16 @@ export async function ensureLessonQueued(
     curriculumId: curriculum._id.toHexString(),
   };
 
+  const startDueJob = (current: LessonDoc | null) => {
+    const job = dueJob(current);
+    if (job) onJobDue(job);
+  };
+
   let doc: LessonDoc | null = await lessons.findOne(filter).lean();
-  if (isLessonReady(doc)) return readyView(doc!, lessonRef, located);
+  if (isLessonReady(doc)) {
+    startDueJob(doc);
+    return readyView(doc!, lessonRef, located);
+  }
 
   if (doc?.genStatus === "failed") {
     if (!retry) return failedView(doc);
@@ -156,6 +167,7 @@ export async function ensureLessonQueued(
 
   // A placeholder that's still being generated (no blocks yet).
   if (doc && doc.genStatus === "generating") {
+    startDueJob(doc);
     return generating;
   }
 
@@ -190,6 +202,7 @@ export async function ensureLessonQueued(
 
   // Handle the race where it became ready between the write and this read.
   doc = await lessons.findOne(filter).lean();
+  startDueJob(doc);
   if (isLessonReady(doc)) return readyView(doc!, lessonRef, located);
   return generating;
 }

@@ -8,12 +8,12 @@ import type { LessonDoc } from "@/lib/db/models";
 import { curriculumFixture } from "../helpers/curriculum";
 
 const mocks = vi.hoisted(() => ({
-  updateOne: vi.fn(), updateMany: vi.fn(), findOneAndUpdate: vi.fn(),
+  updateOne: vi.fn(), findOneAndUpdate: vi.fn(),
   locate: vi.fn(), learner: vi.fn(), agent: vi.fn(),
 }));
 vi.mock("@/lib/db/collections", () => ({
   lessonsCollection: async () => ({
-    updateOne: mocks.updateOne, updateMany: mocks.updateMany, findOneAndUpdate: mocks.findOneAndUpdate,
+    updateOne: mocks.updateOne, findOneAndUpdate: mocks.findOneAndUpdate,
   }),
 }));
 vi.mock("@/lib/server/curriculumLocate", () => ({ locateLesson: mocks.locate }));
@@ -21,7 +21,7 @@ vi.mock("@/lib/jobs/learnerContext", () => ({ loadLearnerContext: mocks.learner 
 vi.mock("@/lib/ai/agents/artifact", () => ({ runArtifactAgent: mocks.agent }));
 vi.mock("@/lib/ai/agents/lesson", () => ({ runLessonAgent: vi.fn() }));
 vi.mock("@/lib/ai/provider", () => ({ modelName: () => "test-model" }));
-import { claimNextArtifact, generateArtifacts, precedingText } from "@/lib/jobs/artifactWorker";
+import { claimArtifacts, generateArtifacts, precedingText, runArtifactJob } from "@/lib/jobs/artifactWorker";
 import { assignBlockIds } from "@/lib/jobs/lessonWorker";
 
 
@@ -84,15 +84,33 @@ describe("generateArtifacts", () => {
   });
 });
 
-describe("claimNextArtifact", () => {
-  it("gives up on lessons out of attempts, then claims a pending one", async () => {
+describe("claimArtifacts", () => {
+  it("gives up on this lesson if it is out of attempts, then claims it if unclaimed", async () => {
     mocks.findOneAndUpdate.mockReturnValue({ lean: async () => doc });
-    expect(await claimNextArtifact()).toBe(doc);
-    const [giveUpFilter, giveUp, giveUpOpts] = mocks.updateMany.mock.calls[0];
-    expect(giveUpFilter).toMatchObject({ artifactsStatus: "pending", artifactAttempts: { $gte: 3 } });
+    expect(await claimArtifacts(doc._id)).toBe(doc);
+    const [giveUpFilter, giveUp, giveUpOpts] = mocks.updateOne.mock.calls[0];
+    expect(giveUpFilter).toMatchObject({ _id: doc._id, artifactsStatus: "pending", artifactAttempts: { $gte: 3 } });
     expect(giveUp.$set).toMatchObject({ "blocks.$[b].artifactStatus": "failed", artifactsStatus: "done" });
     expect(giveUpOpts).toEqual({ arrayFilters: [{ "b.artifactStatus": "pending" }] });
-    expect(mocks.findOneAndUpdate.mock.calls[0][1]).toMatchObject({ $inc: { artifactAttempts: 1 } });
+    const [claimFilter, claim] = mocks.findOneAndUpdate.mock.calls[0];
+    expect(claimFilter).toMatchObject({ _id: doc._id, artifactsStatus: "pending" });
+    expect(claim).toMatchObject({ $inc: { artifactAttempts: 1 } });
+  });
+});
+
+describe("runArtifactJob", () => {
+  it("does nothing when another run holds the claim", async () => {
+    mocks.findOneAndUpdate.mockReturnValue({ lean: async () => null });
+    await runArtifactJob(doc._id);
+    expect(mocks.agent).not.toHaveBeenCalled();
+  });
+
+  it("logs instead of throwing, since nobody awaits it after the response", async () => {
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    mocks.findOneAndUpdate.mockImplementation(() => { throw new Error("db down"); });
+    await expect(runArtifactJob(doc._id)).resolves.toBeUndefined();
+    expect(quiet).toHaveBeenCalled();
+    quiet.mockRestore();
   });
 });
 

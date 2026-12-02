@@ -9,9 +9,15 @@
  * caching the rejection would fail every later request on that instance even
  * after the database is reachable again.
  *
+ * On Vercel an instance is frozen between requests, and sockets left open across
+ * a freeze come back dead. A small pool whose idle connections close after a
+ * few seconds, plus `attachDatabasePool` (which keeps the instance alive just
+ * long enough for that to happen), avoids reusing them. It is a no-op elsewhere.
+ *
  * NOTE: the URI (`mongodb://host:port`) carries no database path, so we pass
  * `dbName` explicitly — otherwise Mongoose defaults to the `test` database.
  */
+import { attachDatabasePool } from "@vercel/functions";
 import mongoose from "mongoose";
 import { env } from "@/lib/env";
 
@@ -25,6 +31,12 @@ export function connectMongoose(): Promise<typeof mongoose> {
       .connect(env.mongodbUri, {
         dbName: env.mongodbDb,
         serverSelectionTimeoutMS: 10_000,
+        maxPoolSize: 10,
+        maxIdleTimeMS: 5_000,
+      })
+      .then((connected) => {
+        attachDatabasePool(connected.connection.getClient());
+        return connected;
       })
       .catch((error: unknown) => {
         globalForMongoose._mongoosePromise = undefined;

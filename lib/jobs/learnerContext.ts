@@ -1,5 +1,5 @@
 /**
- * The assessment-derived learner profile both generation workers send to their
+ * The assessment-derived learner profile both generation jobs send to their
  * agents: overall level plus strengths, gaps and mastery on the lesson's topics.
  */
 import { assessmentsCollection } from "@/lib/db/collections";

@@ -7,7 +7,8 @@ import { recordPractice } from "@/lib/server/practiceProgress";
 import { completeLesson } from "@/lib/server/completeLesson";
 import { curriculumFixture, lessonFixture } from "../helpers/curriculum";
 import { ensureLessonQueued, readLessonView } from "@/lib/data/lesson";
-import { claimNext, generate } from "@/lib/jobs/lessonWorker";
+import { claimLesson, generate } from "@/lib/jobs/lessonWorker";
+import type { LessonJob } from "@/lib/jobs/lessonPolicy";
 import { generateCurriculum } from "@/lib/server/curriculumGeneration";
 import { getDashboard } from "@/lib/data/progress";
 import type { AssessmentDoc } from "@/lib/db/models";
@@ -91,34 +92,43 @@ describe.skipIf(!uri)("progress writes against MongoDB", () => {
     doc.modules[0].lessons[0].id = randomUUID();
     const ref = doc.modules[0].lessons[0].id;
     await curricula.create(doc);
-    await ensureLessonQueued(doc.userId, ref);
-    const claim = await claimNext();
+    const jobs: LessonJob[] = [];
+    const onJobDue = (job: LessonJob) => jobs.push(job);
+    await ensureLessonQueued(doc.userId, ref, { onJobDue });
+    expect(jobs).toHaveLength(1);
+    const lessonId = jobs[0].lessonId;
+    const claim = await claimLesson(lessonId);
     expect(claim!.generationAttempts).toBe(1);
     ai.lesson.mockRejectedValueOnce(new Error("provider unavailable"));
     await generate(claim!);
-    expect(await ensureLessonQueued(doc.userId, ref)).toMatchObject({ status: "failed", canRetry: true });
-    expect(await claimNext()).toBeNull();
-    await expect(ensureLessonQueued(doc.userId, ref, true)).rejects.toMatchObject({ status: 409 });
+    expect(await ensureLessonQueued(doc.userId, ref, { onJobDue })).toMatchObject({ status: "failed", canRetry: true });
+    expect(jobs).toHaveLength(1);
+    expect(await claimLesson(lessonId)).toBeNull();
+    await expect(ensureLessonQueued(doc.userId, ref, { retry: true, onJobDue })).rejects.toMatchObject({ status: 409 });
     const lessons = await lessonsCollection();
-    await lessons.updateOne({ _id: claim!._id }, { $set: { failedAt: new Date(Date.now() - 60_000) } });
-    await Promise.all([ensureLessonQueued(doc.userId, ref, true), ensureLessonQueued(doc.userId, ref, true)]);
-    const retry = await claimNext();
+    await lessons.updateOne({ _id: lessonId }, { $set: { failedAt: new Date(Date.now() - 60_000) } });
+    await Promise.all([
+      ensureLessonQueued(doc.userId, ref, { retry: true, onJobDue }),
+      ensureLessonQueued(doc.userId, ref, { retry: true, onJobDue }),
+    ]);
+    const retry = await claimLesson(lessonId);
     expect(retry!.generationAttempts).toBe(2);
-    expect(await claimNext()).toBeNull();
-    await lessons.updateOne({ _id: claim!._id }, { $set: { genStatus: "failed", generationAttempts: 3 } });
-    await expect(ensureLessonQueued(doc.userId, ref, true)).rejects.toMatchObject({ status: 409 });
+    expect(await claimLesson(lessonId)).toBeNull();
+    await lessons.updateOne({ _id: lessonId }, { $set: { genStatus: "failed", generationAttempts: 3 } });
+    await expect(ensureLessonQueued(doc.userId, ref, { retry: true, onJobDue })).rejects.toMatchObject({ status: 409 });
   });
 
-  it("rejects results from an expired worker claim", async () => {
+  it("rejects results from an expired claim", async () => {
     const curricula = await curriculaCollection();
     const doc = curriculumFixture();
     doc.modules[0].lessons[0].id = randomUUID();
     await curricula.create(doc);
-    await ensureLessonQueued(doc.userId, doc.modules[0].lessons[0].id);
-    const old = await claimNext();
+    const jobs: LessonJob[] = [];
+    await ensureLessonQueued(doc.userId, doc.modules[0].lessons[0].id, { onJobDue: (job) => jobs.push(job) });
+    const old = await claimLesson(jobs[0].lessonId);
     const lessons = await lessonsCollection();
     await lessons.updateOne({ _id: old!._id }, { $set: { claimedAt: new Date(Date.now() - 360_000) } });
-    const current = await claimNext();
+    const current = await claimLesson(old!._id);
     expect(current!.claimToken).not.toBe(old!.claimToken);
     ai.lesson.mockResolvedValueOnce({ blocks: [{ kind: "text", markdown: "Stale output" }] });
     await generate(old!);
@@ -126,6 +136,23 @@ describe.skipIf(!uri)("progress writes against MongoDB", () => {
     expect(saved!.blocks).toEqual([]);
     expect(saved!.claimToken).toBe(current!.claimToken);
     await lessons.updateOne({ _id: old!._id }, { $set: { genStatus: "failed" } });
+  });
+
+  it("marks a lesson failed when its last allowed run died", async () => {
+    const curricula = await curriculaCollection();
+    const doc = curriculumFixture();
+    doc.modules[0].lessons[0].id = randomUUID();
+    await curricula.create(doc);
+    const jobs: LessonJob[] = [];
+    await ensureLessonQueued(doc.userId, doc.modules[0].lessons[0].id, { onJobDue: (job) => jobs.push(job) });
+    const lessons = await lessonsCollection();
+    await lessons.updateOne(
+      { _id: jobs[0].lessonId },
+      { $set: { generationAttempts: 3, claimedAt: new Date(Date.now() - 360_000), claimToken: "dead" } },
+    );
+    expect(await claimLesson(jobs[0].lessonId)).toBeNull();
+    const saved = await lessons.findById(jobs[0].lessonId).lean();
+    expect(saved).toMatchObject({ genStatus: "failed", genError: "Generation timed out", claimToken: null });
   });
 
   it("generates the selected assessment once even when another tab requests it", async () => {
@@ -210,8 +237,8 @@ describe.skipIf(!uri)("progress writes against MongoDB", () => {
       title: "Locked lesson", blocks: [{ kind: "text", markdown: "Secret until unlocked" }],
       generatedAt: new Date(), model: "test", genStatus: "ready" });
     expect(await readLessonView(doc.userId.toHexString(), ref)).toEqual({ status: "locked", curriculumId: doc._id.toHexString() });
-    await expect(ensureLessonQueued(doc.userId, ref)).rejects.toMatchObject({ status: 403 });
-    await expect(ensureLessonQueued(doc.userId, ref, true)).rejects.toMatchObject({ status: 403 });
+    await expect(ensureLessonQueued(doc.userId, ref, { onJobDue: () => undefined })).rejects.toMatchObject({ status: 403 });
+    await expect(ensureLessonQueued(doc.userId, ref, { retry: true, onJobDue: () => undefined })).rejects.toMatchObject({ status: 403 });
     await expect(recordPractice({ userId: doc.userId, curriculumId: doc._id, lessonId: ref,
       questionId: "q1", correct: true, outcome: 1, countsTowardMastery: true })).rejects.toMatchObject({ status: 403 });
     await expect(completeLesson({ userId: doc.userId, curriculumId: doc._id, lessonRef: ref })).rejects.toMatchObject({ status: 403 });
