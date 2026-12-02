@@ -1,46 +1,40 @@
 /**
- * Background artifact worker — the second generation pass for `interactive`
- * lesson blocks.
+ * Artifact job, the second generation pass for `interactive` lesson blocks.
  *
- * The lesson worker saves a lesson with `artifactsStatus: "pending"` when it
+ * The lesson job saves a lesson with `artifactsStatus: "pending"` when it
  * contains an interactive block (a `spec`, no HTML yet). The lesson is already
- * readable; this worker claims such lessons, has the artifact agent write each
- * pending block's HTML, and marks the block `ready` or `failed`. An artifact is
- * optional, so a failure only affects its own block — never the lesson.
+ * readable; the next poll of `GET /api/lesson/[id]` schedules `runArtifactJob`
+ * with `after()`, in its own invocation so it gets its own 300 s budget. The job
+ * has the artifact agent write each pending block's HTML and marks the block
+ * `ready` or `failed`. An artifact is optional, so a failure only affects its
+ * own block, never the lesson.
  *
- * Same properties as the lesson worker: atomic claims guarded by a token, a
- * stale-claim reaper for restarts, and an attempt cap. There are no automatic
+ * Same properties as the lesson job: atomic per-lesson claims guarded by a
+ * token, stale-claim takeover, and an attempt cap. There are no automatic
  * retries of a block that failed; the page simply hides it.
  */
 import { randomUUID } from "node:crypto";
+import type { ObjectId } from "mongodb";
 import { lessonsCollection } from "@/lib/db/collections";
 import type { LessonBlock, LessonDoc } from "@/lib/db/models";
 import { runArtifactAgent } from "@/lib/ai/agents/artifact";
 import { locateLesson } from "@/lib/server/curriculumLocate";
-import { createJobPump } from "@/lib/jobs/pump";
-import { MAX_LESSON_ATTEMPTS, LessonGoneError, isLessonGone } from "@/lib/jobs/lessonPolicy";
+import {
+  CLAIM_STALE_MS,
+  MAX_LESSON_ATTEMPTS,
+  LessonGoneError,
+  isLessonGone,
+} from "@/lib/jobs/lessonPolicy";
 import { loadLearnerContext } from "@/lib/jobs/learnerContext";
 
-// One at a time: artifacts are a nice-to-have and must not starve lessons.
-const CONCURRENCY = 1;
-const POLL_MS = 3000;
-const STALE_MS = 5 * 60 * 1000;
-
-let started = false;
-const tick = createJobPump({
-  concurrency: CONCURRENCY,
-  claim: claimNextArtifact,
-  run: generateArtifacts,
-  onError: (error) => console.error("[artifacts] job error:", error),
-});
-
-export function startArtifactWorker(): void {
-  if (started) return;
-  started = true;
-  console.log("[artifacts] artifact worker started (concurrency=%d)", CONCURRENCY);
-  setInterval(() => {
-    void tick();
-  }, POLL_MS);
+/** Claim, build, and never throw: this runs after the response, with nobody to report to. */
+export async function runArtifactJob(lessonId: ObjectId): Promise<void> {
+  try {
+    const doc = await claimArtifacts(lessonId);
+    if (doc) await generateArtifacts(doc);
+  } catch (error) {
+    console.error("[artifacts] job error:", lessonId.toHexString(), error);
+  }
 }
 
 /** The markdown of the nearest text-like block before `index`, for context. */
@@ -51,15 +45,17 @@ export function precedingText(blocks: LessonBlock[], index: number): string | un
   return undefined;
 }
 
-/** Atomically claim the oldest lesson whose artifacts are pending. */
-export async function claimNextArtifact(): Promise<LessonDoc | null> {
+/**
+ * Atomically claim one lesson's pending artifacts if nobody holds a live claim.
+ * Out of attempts (runs kept dying mid flight): give up on its blocks instead.
+ */
+export async function claimArtifacts(lessonId: ObjectId): Promise<LessonDoc | null> {
   const lessons = await lessonsCollection();
-  const staleBefore = new Date(Date.now() - STALE_MS);
+  const staleBefore = new Date(Date.now() - CLAIM_STALE_MS);
   const unclaimed = { $or: [{ artifactClaimedAt: null }, { artifactClaimedAt: { $lt: staleBefore } }] };
 
-  // Out of attempts (the process kept dying mid-run): give up on the blocks.
-  await lessons.updateMany(
-    { artifactsStatus: "pending", artifactAttempts: { $gte: MAX_LESSON_ATTEMPTS }, ...unclaimed },
+  await lessons.updateOne(
+    { _id: lessonId, artifactsStatus: "pending", artifactAttempts: { $gte: MAX_LESSON_ATTEMPTS }, ...unclaimed },
     {
       $set: {
         "blocks.$[b].artifactStatus": "failed",
@@ -75,6 +71,7 @@ export async function claimNextArtifact(): Promise<LessonDoc | null> {
   const doc = await lessons
     .findOneAndUpdate(
       {
+        _id: lessonId,
         artifactsStatus: "pending",
         $and: [
           unclaimed,
@@ -82,7 +79,7 @@ export async function claimNextArtifact(): Promise<LessonDoc | null> {
         ],
       },
       { $set: { artifactClaimedAt: new Date(), artifactClaimToken: randomUUID() }, $inc: { artifactAttempts: 1 } },
-      { sort: { generatedAt: 1 }, returnDocument: "after" },
+      { returnDocument: "after" },
     )
     .lean();
   return (doc as LessonDoc | null) ?? null;

@@ -73,7 +73,7 @@ flowchart TD
     AI["lib/ai/*<br/>Agents SDK"]
   end
 
-  W["lib/jobs<br/>lesson worker"]
+  W["lib/jobs<br/>lesson jobs (after)"]
   M[("MongoDB")]
 
   RSC -->|"JSON-plain DTOs"| ISL
@@ -104,7 +104,7 @@ lib/ai/        Agents SDK: provider, runAgent (strict outputType + one correctiv
                  artifact, variant, tutor)
 lib/db/        Mongoose connection (cached on globalThis, HMR-safe), schemas, TS interfaces
 lib/auth/      bcrypt + jose JWT + server-revocable sessions; requireUser() is the real check
-lib/jobs/      Background lesson worker (atomic claim, concurrency cap, stale reaper)
+lib/jobs/      Lesson and artifact jobs run via after() (atomic per-lesson claim, stale takeover)
 ```
 
 The dependency rule is one-directional: `domain` depends on nothing but types; `server`
@@ -159,7 +159,7 @@ sequenceDiagram
   participant Pg as Lesson page — RSC
   participant API as GET /api/lesson/:id
   participant DB as MongoDB
-  participant W as lessonWorker
+  participant W as runLessonJob (after)
 
   U->>Pg: open lesson
   Pg->>DB: readLessonView() — pure read
@@ -167,7 +167,9 @@ sequenceDiagram
   Pg-->>U: "writing…" + LessonPoller
   Pg->>API: poll (first call enqueues)
   API->>DB: insert a "generating" placeholder<br/>(unique index dedups concurrent opens)
-  W->>DB: claim atomically (cap 3 in flight)
+  API-->>Pg: generating
+  API->>W: after(), same invocation, after the response
+  W->>DB: claim this lesson atomically
   W->>W: lessonAgent → blocks
   W->>DB: write blocks + genStatus "ready"
   API-->>Pg: ready
@@ -176,12 +178,14 @@ sequenceDiagram
 
 **Rendering must never enqueue.** Link prefetch executes Server Components, so a dashboard
 listing twenty lessons would otherwise fire twenty LLM jobs on hover. The page read is
-strictly pure; only the poller's explicit GET enqueues. The result is that leaving the page
-doesn't cancel generation, reopening doesn't duplicate it, and a server restart re-claims
-jobs whose worker died mid-flight (claims older than five minutes are reaped).
+strictly pure; only the poller's explicit GET enqueues. Generation runs in `after()` within
+that same invocation, so leaving the page doesn't cancel it and reopening doesn't duplicate
+it. A run killed at Vercel's 300 s limit leaves its claim behind; once that claim is older
+than 320 s, the next poll starts the job again (up to three attempts).
 
 A lesson may also carry one optional **interactive block**: the lesson agent writes only a
-short spec, and a second worker (`artifactWorker`) builds the HTML demo afterwards. The
+short spec, and a second job (`runArtifactJob`, started by the next poll in its own
+invocation) builds the HTML demo afterwards. The
 lesson is readable immediately; the block shows a placeholder until its demo is ready and
 disappears if building it fails. Demos run in a CSP-sandboxed, opaque-origin iframe with no
 network or storage access.

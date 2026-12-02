@@ -103,14 +103,19 @@ signup/login ─▶ /onboarding ─▶ /assessment ─▶ /curriculum (generate)
    one renders the "writing…" notice plus `LessonPoller`, whose first
    `GET /api/lesson/[id]` enqueues: it inserts a `generating` placeholder
    `lessons` doc (the unique index dedups concurrent opens, `ensureLessonQueued`);
-   the **worker** (`lib/jobs/lessonWorker.ts`, started by `instrumentation.ts`)
-   claims it atomically, runs `lessonAgent`, and writes the blocks +
-   `genStatus:"ready"`. The poller then calls `router.refresh()` and the page
+   the same request schedules `runLessonJob` (`lib/jobs/lessonWorker.ts`) with
+   `after()`, which claims that lesson atomically, runs `lessonAgent`, and writes
+   the blocks + `genStatus:"ready"` after the response is sent. There are no
+   timer workers: Vercel freezes an instance between requests, so only work tied
+   to a request reliably runs. The poller then calls `router.refresh()` and the page
    re-renders with the content. **Rendering must never enqueue**: pages run on
    link prefetch, so the dashboard's lesson links would otherwise start an LLM
    job for every visible lesson. Leaving the
-   page doesn't stop generation, reopening doesn't double-generate, a server
-   restart re-claims stale jobs, and there's a concurrency cap (3). `POST .../practice`
+   page doesn't stop generation (`after()` finishes it), reopening doesn't
+   double-generate, and a run that died (killed at Vercel's 300 s limit) leaves a
+   claim the next poll takes over once it is older than `CLAIM_STALE_MS` (320 s),
+   up to 3 attempts. Both pollers keep polling until "ready" or "failed" because
+   their polls are what restart dead runs. `POST .../practice`
    grades an inline question (MCQ by key, short-answer by `answerGradeAgent`),
    updates **EWMA mastery**, reveals the explanation.
 
@@ -131,7 +136,8 @@ signup/login ─▶ /onboarding ─▶ /assessment ─▶ /curriculum (generate)
    parameter-driven, `lessonAgent` may emit ONE `interactive` block carrying a
    short `spec` (concept / controls / behaviour / takeaway), never code. The
    lesson is saved `ready` with `artifactsStatus:"pending"`, so it renders at
-   once; a second worker (`lib/jobs/artifactWorker.ts`, concurrency 1) runs
+   once; the next poll schedules `runArtifactJob` (`lib/jobs/artifactWorker.ts`)
+   with `after()`, in its own invocation and 300 s budget, which runs
    `artifactAgent` to write a self-contained HTML/JS fragment into the block
    (`artifactStatus: pending → ready | failed`). A failure only hides that block,
    never fails the lesson, and is not retried automatically. The agent has NO
@@ -266,9 +272,9 @@ lib/
     topics.ts, progress.ts (getDashboard), lesson.ts (readLessonView / ensureLessonQueued),
     tutor.ts, onboarding.ts, assessment.ts. userId args are HEX STRINGS (see §6).
     types.ts             JSON-plain DTOs (ids as strings, dates as ISO) — safe to pass to client islands.
-  jobs/lessonWorker.ts   ⭐ Background lesson-gen worker (atomic claim, concurrency cap, reaper).
+  jobs/lessonWorker.ts   ⭐ Lesson-gen job run via after() (atomic per-lesson claim, stale takeover).
+  jobs/artifactWorker.ts Same pattern for the interactive-block HTML pass.
   client/api.ts          Browser fetch helper for the remaining POSTs + the lesson poller.
-instrumentation.ts       Next boot hook → starts the lesson worker (nodejs runtime only).
 app/api/                 Route handlers: mutations + the lesson poller GET (see README table).
 app/(shell)/             Signed-in product pages inside the sidebar shell: dashboard, learn/[lessonId],
                          tutor, flashcards, topics, account. Its layout reads the user, sidebar

@@ -8,7 +8,7 @@
  */
 import "server-only";
 import { cache } from "react";
-import { redirect } from "next/navigation";
+import { redirect, unstable_rethrow } from "next/navigation";
 import { readSession } from "@/lib/auth/session";
 import { usersCollection } from "@/lib/db/collections";
 import type { UserDoc } from "@/lib/db/models";
@@ -19,6 +19,20 @@ export const getCurrentUser = cache(async (): Promise<UserDoc | null> => {
   const users = await usersCollection();
   return users.findOne({ _id: session.userId }).lean();
 });
+
+/**
+ * For public pages that only use the session to skip ahead: a database outage
+ * counts as signed out, so the landing and login pages still render.
+ */
+export async function getSignedInUserOrNull(): Promise<UserDoc | null> {
+  try {
+    return await getCurrentUser();
+  } catch (error) {
+    unstable_rethrow(error);
+    console.error("[auth] session lookup failed, treating as signed out:", error);
+    return null;
+  }
+}
 
 /**
  * For pages: the signed-in user, or a redirect to /login. `redirect()` throws,

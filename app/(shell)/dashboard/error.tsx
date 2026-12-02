@@ -1,8 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { TriangleAlert } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { ErrorState } from "@/components/errors/ErrorState";
 import { PageContainer } from "@/components/shell/PageContainer";
 import { PageHeader } from "@/components/shell/PageHeader";
 
@@ -21,13 +20,12 @@ export default function DashboardError({
     <>
       <PageHeader breadcrumbs={[{ label: "Dashboard" }]} />
       <PageContainer>
-        <div className="mx-auto flex max-w-sm flex-col items-center gap-3 py-16 text-center">
-          <TriangleAlert className="size-6 text-muted-foreground" aria-hidden />
-          <p className="text-sm text-muted-foreground">
-            The dashboard could not load. Your progress is safe.
-          </p>
-          <Button onClick={() => retry()}>Try again</Button>
-        </div>
+        <ErrorState
+          title="The dashboard could not load"
+          description="Your progress is safe. This is usually temporary."
+          onRetry={retry}
+          digest={error.digest}
+        />
       </PageContainer>
     </>
   );

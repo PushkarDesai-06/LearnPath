@@ -22,6 +22,10 @@ export interface AuthFormState {
   error: string | null;
 }
 
+const UNAVAILABLE: AuthFormState = {
+  error: "We couldn't reach the server. Please try again in a moment.",
+};
+
 async function userAgent() {
   return (await headers()).get("user-agent") ?? undefined;
 }
@@ -41,10 +45,14 @@ export async function loginAction(
   });
   if (!parsed.success) return { error: "Enter a valid email and password." };
 
-  const user = await authenticate(parsed.data.email, parsed.data.password);
-  if (!user) return { error: "Invalid email or password" };
-
-  await createSession(user._id, await userAgent());
+  try {
+    const user = await authenticate(parsed.data.email, parsed.data.password);
+    if (!user) return { error: "Invalid email or password" };
+    await createSession(user._id, await userAgent());
+  } catch (error) {
+    console.error("[auth] login failed:", error);
+    return UNAVAILABLE;
+  }
   redirect("/dashboard");
 }
 
@@ -62,10 +70,14 @@ export async function signupAction(
     return { error: parsed.error.issues[0]?.message ?? "Invalid details" };
   }
 
-  const user = await register(parsed.data);
-  if (!user) return { error: "An account with this email already exists" };
-
-  await createSession(user._id, await userAgent());
+  try {
+    const user = await register(parsed.data);
+    if (!user) return { error: "An account with this email already exists" };
+    await createSession(user._id, await userAgent());
+  } catch (error) {
+    console.error("[auth] signup failed:", error);
+    return UNAVAILABLE;
+  }
   redirect("/onboarding?new=1");
 }
 

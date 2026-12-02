@@ -22,8 +22,8 @@ import {
 import { deleteTopic, setTopicArchived } from "@/lib/server/topics";
 import { resetLessonProgress } from "@/lib/server/lessonProgress";
 import { resolveCurriculum } from "@/lib/server/curriculumLocate";
-import { claimNext, generate } from "@/lib/jobs/lessonWorker";
-import { claimNextArtifact, generateArtifacts } from "@/lib/jobs/artifactWorker";
+import { claimLesson, generate } from "@/lib/jobs/lessonWorker";
+import { claimArtifacts, generateArtifacts } from "@/lib/jobs/artifactWorker";
 import { listArchivedTopics, listTopics } from "@/lib/data/topics";
 import { getShellData } from "@/lib/data/shell";
 import { getActivity } from "@/lib/data/activity";
@@ -146,16 +146,17 @@ describe.skipIf(!uri)("topic lifecycle against MongoDB", () => {
     expect((await counts(mine))[0]).toBe(1);
   });
 
-  it("removes a queued lesson job and a worker that finishes afterwards recreates nothing", async () => {
+  it("removes a queued lesson job and a run that finishes afterwards recreates nothing", async () => {
     const topic = await seedTopic();
     const lessons = await lessonsCollection();
     await lessons.deleteMany(scopeOf(topic));
     const ref = topic.curriculum.modules[0].lessons[0].id;
+    const lessonId = new ObjectId();
     await lessons.create({
-      _id: new ObjectId(), ...scopeOf(topic), lessonRef: ref, title: "Queued", blocks: [], generatedAt: new Date(),
+      _id: lessonId, ...scopeOf(topic), lessonRef: ref, title: "Queued", blocks: [], generatedAt: new Date(),
       model: "", genStatus: "generating", claimedAt: null, claimToken: null, generationAttempts: 0,
     });
-    const claimed = await claimNext();
+    const claimed = await claimLesson(lessonId);
     expect(claimed!.lessonRef).toBe(ref);
 
     let finish!: () => void;
@@ -171,7 +172,7 @@ describe.skipIf(!uri)("topic lifecycle against MongoDB", () => {
     await running;
 
     expect(await counts(topic)).toEqual([0, 0, 0, 0, 0, 0, 0]);
-    expect(await claimNext()).toBeNull();
+    expect(await claimLesson(lessonId)).toBeNull();
     expect(quiet).not.toHaveBeenCalled();
     quiet.mockRestore();
   });
@@ -179,14 +180,14 @@ describe.skipIf(!uri)("topic lifecycle against MongoDB", () => {
   it("drops an artifact job whose lesson was deleted without logging an error", async () => {
     const topic = await seedTopic();
     const lessons = await lessonsCollection();
-    await lessons.updateOne(
+    const lesson = await lessons.findOneAndUpdate(
       { ...scopeOf(topic), lessonRef: topic.lessonRef },
       { $set: {
         blocks: [{ kind: "interactive", blockId: "i1", spec: "spec", artifactStatus: "pending" }],
         artifactsStatus: "pending", artifactAttempts: 0, artifactClaimedAt: null,
       } },
-    );
-    const claimed = await claimNextArtifact();
+    ).lean();
+    const claimed = await claimArtifacts(lesson!._id);
     expect(claimed).not.toBeNull();
     await deleteTopic(topic.userId, topic.curriculumId);
 

@@ -8,7 +8,9 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import type { LessonView } from "@/lib/data/types";
 
 const POLL_MS = 2500;
-const POLL_TIMEOUT_MS = 3 * 60 * 1000;
+const SLOW_POLL_MS = 10_000;
+/** Past one full server run (300 s) plus the stale-claim takeover window. */
+const SLOW_AFTER_MS = 330_000;
 
 /**
  * Shown while a lesson isn't written yet. The page itself was rendered with a
@@ -16,6 +18,10 @@ const POLL_TIMEOUT_MS = 3 * 60 * 1000;
  * enqueues generation (render must not, since it can run on prefetch). It then
  * polls, and once the lesson is ready re-renders the server page, which now
  * has the content. `children` is the server-rendered "writing…" notice.
+ *
+ * It never gives up while waiting: the polls are also what restart a run that
+ * died, and the server always ends in "ready" or "failed". A slow lesson only
+ * gets a note and a slower poll.
  */
 export function LessonPoller({
   lessonId,
@@ -31,12 +37,13 @@ export function LessonPoller({
   const [canRetry, setCanRetry] = useState(true);
   const [waiting, setWaiting] = useState(false);
   const [retrying, setRetrying] = useState(false);
+  const [slow, setSlow] = useState(false);
 
   useEffect(() => {
     let active = true;
     let timer: ReturnType<typeof setTimeout>;
     let cooldown: ReturnType<typeof setTimeout>;
-    const deadline = Date.now() + POLL_TIMEOUT_MS;
+    const slowAt = Date.now() + SLOW_AFTER_MS;
 
     const poll = () => {
       api<LessonView>(`/api/lesson/${lessonId}`)
@@ -51,9 +58,11 @@ export function LessonPoller({
             setWaiting(res.retryAfterMs > 0);
             cooldown = setTimeout(() => setWaiting(false), res.retryAfterMs);
           }
-          else if (Date.now() >= deadline)
-            setError("This is taking longer than expected.");
-          else timer = setTimeout(poll, POLL_MS);
+          else {
+            const isSlow = Date.now() >= slowAt;
+            setSlow(isSlow);
+            timer = setTimeout(poll, isSlow ? SLOW_POLL_MS : POLL_MS);
+          }
         })
         .catch((err) => {
           if (!active) return;
@@ -82,6 +91,7 @@ export function LessonPoller({
       if (failed) await api(`/api/lesson/${lessonId}`, { method: "POST" });
       setError("");
       setFailed(false);
+      setSlow(false);
       setAttempt((a) => a + 1);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not retry lesson");
@@ -90,7 +100,18 @@ export function LessonPoller({
     }
   }
 
-  if (!error) return <>{children}</>;
+  if (!error) {
+    return (
+      <>
+        {children}
+        {slow && (
+          <p role="status" className="text-center text-sm text-muted-foreground">
+            This is taking longer than usual. We&apos;ll keep trying.
+          </p>
+        )}
+      </>
+    );
+  }
   return (
     <div className="flex flex-col items-center gap-3 py-24">
       <Alert variant="destructive" className="max-w-md">

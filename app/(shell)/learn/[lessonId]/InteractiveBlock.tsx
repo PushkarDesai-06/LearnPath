@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { MousePointerClick } from "lucide-react";
-import { api } from "@/lib/client/api";
+import { api, isTransientError } from "@/lib/client/api";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StatusIcon } from "@/components/StatusIcon";
 import { useThemeCycle } from "@/components/useThemeCycle";
@@ -11,15 +11,19 @@ import type { LessonBlockDTO, LessonView } from "@/lib/data/types";
 import { BlockLabel } from "./BlockLabel";
 
 const POLL_MS = 3000;
-const POLL_TIMEOUT_MS = 3 * 60 * 1000;
+const SLOW_POLL_MS = 10_000;
+/** Past one full server run (300 s) plus the stale-claim takeover window. */
+const SLOW_AFTER_MS = 330_000;
 const MIN_HEIGHT = 240;
 const MAX_HEIGHT = 900;
 
 type Status = "pending" | "ready" | "failed";
 
 /**
- * An optional interactive demo. Its HTML is written by the artifact worker
- * after the lesson, so a `pending` block polls the lesson until it's ready.
+ * An optional interactive demo. Its HTML is written by the artifact job after
+ * the lesson, so a `pending` block polls the lesson until it's ready. The polls
+ * also start that job and restart it if a run dies, so they keep going (more
+ * slowly after a while) until the server reports "ready" or "failed".
  * A demo that fails is hidden, because the lesson reads fine without it.
  */
 export function InteractiveBlock({
@@ -36,7 +40,7 @@ export function InteractiveBlock({
     if (status !== "pending") return;
     let active = true;
     let timer: ReturnType<typeof setTimeout>;
-    const deadline = Date.now() + POLL_TIMEOUT_MS;
+    const slowAt = Date.now() + SLOW_AFTER_MS;
     const poll = () => {
       api<LessonView>(`/api/lesson/${lessonId}`)
         .then((res) => {
@@ -46,10 +50,13 @@ export function InteractiveBlock({
               ? res.lesson.blocks.find((b) => b.blockId === block.blockId)?.artifactStatus
               : undefined;
           if (next && next !== "pending") setStatus(next);
-          else if (Date.now() >= deadline) setStatus("failed");
-          else timer = setTimeout(poll, POLL_MS);
+          else timer = setTimeout(poll, Date.now() >= slowAt ? SLOW_POLL_MS : POLL_MS);
         })
-        .catch(() => active && setStatus("failed"));
+        .catch((error) => {
+          if (!active) return;
+          if (isTransientError(error)) timer = setTimeout(poll, SLOW_POLL_MS);
+          else setStatus("failed");
+        });
     };
     timer = setTimeout(poll, POLL_MS);
     return () => {

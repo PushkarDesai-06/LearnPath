@@ -233,7 +233,7 @@ export interface LessonBlock {
   // Stable address for every non-practice block written since block variants
   // shipped (older lessons are addressed by position, see lib/domain/variants).
   blockId?: string;
-  // interactive fields (artifact HTML is written later by the artifact worker):
+  // interactive fields (artifact HTML is written later by the artifact job):
   spec?: string; // the lesson agent's brief for the artifact
   artifactStatus?: ArtifactStatus;
   artifactHtml?: string; // body fragment; wrapped by buildArtifactDocument
@@ -252,12 +252,12 @@ export interface LessonDoc {
   generatedAt: Date;
   model: string;
   // Background generation state. A doc is created as `generating` (empty blocks)
-  // the moment a lesson is first opened; the worker fills it in. The unique
+  // the moment a lesson is first opened; the lesson job fills it in. The unique
   // (userId, curriculumId, lessonRef) index makes that placeholder insert the
   // dedup point — only one generation runs per lesson.
   genStatus: LessonGenStatus;
   genError?: string;
-  claimedAt?: Date | null; // worker claim timestamp (for the stale-claim reaper)
+  claimedAt?: Date | null; // job claim timestamp (a stale one may be taken over)
   claimToken?: string | null;
   generationAttempts?: number;
   failedAt?: Date | null;

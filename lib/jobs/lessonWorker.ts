@@ -1,17 +1,17 @@
 /**
- * Background lesson-content worker.
+ * Lesson generation job.
  *
- * Lessons are generated off the request path. A lesson doc is created in
- * `genStatus: "generating"` the moment a lesson is first opened (the unique
- * (userId, curriculumId, lessonRef) index makes that the dedup point). This
- * worker — started once on server boot via instrumentation.ts — claims those
- * docs atomically, runs the lesson agent, and writes the result.
+ * A lesson doc is created in `genStatus: "generating"` the first time its page
+ * polls `GET /api/lesson/[id]` (the unique (userId, curriculumId, lessonRef)
+ * index makes that the dedup point). The same route schedules `runLessonJob`
+ * with `after()`, so generation runs in the invocation that served the poll,
+ * after its response is sent. No timer loops: Vercel freezes an instance between
+ * requests, so only work tied to a request is guaranteed to run.
  *
  * Properties:
- *  - Dedup: one job per lesson; only the current worker claim may save results.
- *  - Concurrency cap: at most CONCURRENCY generations per process.
- *  - Reaper: a doc claimed but never finished (server died mid-run) is re-claimed
- *    once its `claimedAt` goes stale, so work survives restarts.
+ *  - Dedup: claims are atomic and per lesson; only the current claim may save results.
+ *  - Recovery: a run killed mid flight leaves its claim behind. Once it is older
+ *    than CLAIM_STALE_MS the next poll takes it over, up to MAX_LESSON_ATTEMPTS runs.
  */
 import { randomUUID } from "node:crypto";
 import { lessonsCollection, progressEventsCollection } from "@/lib/db/collections";
@@ -21,13 +21,13 @@ import { modelName } from "@/lib/ai/provider";
 import { locateLesson } from "@/lib/server/curriculumLocate";
 import { mutateCurriculum } from "@/lib/server/curriculumMutation";
 import { ObjectId } from "mongodb";
-import { createJobPump } from "@/lib/jobs/pump";
-import { MAX_LESSON_ATTEMPTS, LessonGoneError, isLessonGone } from "@/lib/jobs/lessonPolicy";
+import {
+  CLAIM_STALE_MS,
+  MAX_LESSON_ATTEMPTS,
+  LessonGoneError,
+  isLessonGone,
+} from "@/lib/jobs/lessonPolicy";
 import { loadLearnerContext } from "@/lib/jobs/learnerContext";
-
-const CONCURRENCY = 3;
-const POLL_MS = 2000;
-const STALE_MS = 5 * 60 * 1000; // re-claim a lesson stuck "claimed" this long
 
 /**
  * The lesson agent's structured output marks per-kind fields nullish, so a block
@@ -62,43 +62,40 @@ export function assignBlockIds(blocks: LessonBlock[]): LessonBlock[] {
   });
 }
 
-let started = false;
-const tick = createJobPump({
-  concurrency: CONCURRENCY,
-  claim: claimNext,
-  run: generate,
-  onError: (error) => console.error("[worker] job error:", error),
-});
-
-export function startLessonWorker(): void {
-  if (started) return;
-  started = true;
-  console.log("[worker] lesson worker started (concurrency=%d)", CONCURRENCY);
-  setInterval(() => {
-    void tick();
-  }, POLL_MS);
+/** Claim, generate, and never throw: this runs after the response, with nobody to report to. */
+export async function runLessonJob(lessonId: ObjectId): Promise<void> {
+  try {
+    const doc = await claimLesson(lessonId);
+    if (doc) await generate(doc);
+  } catch (error) {
+    console.error("[lessons] job error:", lessonId.toHexString(), error);
+  }
 }
 
-/** Atomically claim the oldest unclaimed (or stale-claimed) generating lesson. */
-export async function claimNext(): Promise<LessonDoc | null> {
+/**
+ * Atomically claim one generating lesson if nobody holds a live claim on it.
+ * A lesson already out of attempts is marked failed instead.
+ */
+export async function claimLesson(lessonId: ObjectId): Promise<LessonDoc | null> {
   const lessons = await lessonsCollection();
-  const staleBefore = new Date(Date.now() - STALE_MS);
-  await lessons.updateMany(
-    { genStatus: "generating", generationAttempts: { $gte: MAX_LESSON_ATTEMPTS },
-      $or: [{ claimedAt: null }, { claimedAt: { $lt: staleBefore } }] },
+  const staleBefore = new Date(Date.now() - CLAIM_STALE_MS);
+  const unclaimed = { $or: [{ claimedAt: null }, { claimedAt: { $lt: staleBefore } }] };
+  await lessons.updateOne(
+    { _id: lessonId, genStatus: "generating", generationAttempts: { $gte: MAX_LESSON_ATTEMPTS }, ...unclaimed },
     { $set: { genStatus: "failed", genError: "Generation timed out", failedAt: new Date(), claimedAt: null, claimToken: null } },
   );
   const doc = await lessons
     .findOneAndUpdate(
       {
+        _id: lessonId,
         genStatus: "generating",
         $and: [
-          { $or: [{ claimedAt: null }, { claimedAt: { $lt: staleBefore } }] },
+          unclaimed,
           { $or: [{ generationAttempts: { $lt: MAX_LESSON_ATTEMPTS } }, { generationAttempts: { $exists: false } }] },
         ],
       },
       { $set: { claimedAt: new Date(), claimToken: randomUUID() }, $inc: { generationAttempts: 1 } },
-      { sort: { generatedAt: 1 }, returnDocument: "after" },
+      { returnDocument: "after" },
     )
     .lean();
   return (doc as LessonDoc | null) ?? null;
@@ -113,7 +110,7 @@ export async function generate(doc: LessonDoc): Promise<void> {
 
     const learner = await loadLearnerContext(curriculum, lesson);
 
-    console.log("[worker] generating lesson:", lesson.title);
+    console.log("[lessons] generating:", lesson.title);
     const content = await runLessonAgent({
       lessonTitle: lesson.title,
       objectives: lesson.objectives,
@@ -137,7 +134,7 @@ export async function generate(doc: LessonDoc): Promise<void> {
           claimedAt: null,
           claimToken: null,
           failedAt: null,
-          // Hand interactive blocks to the artifact worker; the lesson is
+          // Hand interactive blocks to the artifact job; the lesson is
           // readable now and the demos fill in when they're written.
           ...(hasArtifacts
             ? { artifactsStatus: "pending", artifactClaimedAt: null, artifactClaimToken: null, artifactAttempts: 0 }
@@ -145,7 +142,7 @@ export async function generate(doc: LessonDoc): Promise<void> {
         },
       },
     );
-    if (!saved.matchedCount) return; // another worker now owns the stale claim
+    if (!saved.matchedCount) return; // another run took over the stale claim
 
     // Side effects (same as the old synchronous route): mark generated, flip
     // available -> in_progress, log the start event.
@@ -168,10 +165,10 @@ export async function generate(doc: LessonDoc): Promise<void> {
       at: new Date(),
     });
 
-    console.log("[worker] lesson ready:", lesson.title);
+    console.log("[lessons] ready:", lesson.title);
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    if (!isLessonGone(err)) console.error("[worker] lesson generation failed:", doc.lessonRef, message);
+    if (!isLessonGone(err)) console.error("[lessons] generation failed:", doc.lessonRef, message);
     await lessons.updateOne(
       { _id: doc._id, claimToken: doc.claimToken, genStatus: "generating" },
       { $set: { genStatus: "failed", genError: message, failedAt: new Date(), claimedAt: null, claimToken: null } },
