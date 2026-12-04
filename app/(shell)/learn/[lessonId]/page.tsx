@@ -5,7 +5,6 @@ import { requireUserOrRedirect } from "@/lib/auth/current";
 import { readLessonView } from "@/lib/data/lesson";
 import type { LessonBlockDTO, LessonDTO, ShellTopic } from "@/lib/data/types";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
 import { StatusIcon } from "@/components/StatusIcon";
 import { Markdown } from "@/components/Markdown";
 import { ActiveTopicMarker } from "@/components/ActiveTopic";
@@ -39,7 +38,7 @@ import { tutorBlockMeta } from "./tutor/blockMeta";
 /** The lesson isn't written yet. It keeps building in the background. */
 function LessonGenerating({ curriculumId }: { curriculumId: string }) {
   return (
-    <div className="mx-auto flex w-full flex-col gap-10 py-10">
+    <div className="mx-auto flex w-full flex-col py-10">
       <div
         role="status"
         className="animate-in fade-in-0 flex flex-col items-center gap-4 text-center duration-300"
@@ -61,16 +60,6 @@ function LessonGenerating({ curriculumId }: { curriculumId: string }) {
             Back to path
           </Link>
         </Button>
-      </div>
-      <div aria-hidden className="flex flex-col gap-6">
-        {Array.from({ length: 2 }).map((_, i) => (
-          <div key={i} className="flex flex-col gap-2">
-            <Skeleton className="h-3 w-20" />
-            <Skeleton className="h-4 w-full" />
-            <Skeleton className="h-4 w-full" />
-            <Skeleton className="h-4 w-2/3" />
-          </div>
-        ))}
       </div>
     </div>
   );
