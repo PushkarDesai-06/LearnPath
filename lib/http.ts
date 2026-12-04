@@ -82,8 +82,8 @@ export async function readJson<T>(
  * turned into a JSON response with the right status code.
  */
 export function handler<Args extends unknown[]>(
-  fn: (request: Request, ...args: Args) => Promise<NextResponse>,
-): (request: Request, ...args: Args) => Promise<NextResponse> {
+  fn: (request: Request, ...args: Args) => Promise<Response>,
+): (request: Request, ...args: Args) => Promise<Response> {
   return async (request, ...args) => {
     try {
       return await fn(request, ...args);

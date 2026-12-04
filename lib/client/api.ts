@@ -25,9 +25,9 @@ export function isTransientError(error: unknown): boolean {
   return status === 0 || status === 408 || status === 429 || status >= 500;
 }
 
-const OFFLINE = "Couldn't reach LearnPath. Check your connection and try again.";
+export const OFFLINE = "Couldn't reach LearnPath. Check your connection and try again.";
 
-function messageForStatus(status: number): string {
+export function messageForStatus(status: number): string {
   if (status === 401) return "Your session has expired. Please sign in again.";
   if (status === 403) return "You don't have access to this.";
   if (status === 404) return "We couldn't find what you were looking for.";
@@ -39,7 +39,7 @@ function messageForStatus(status: number): string {
   return `Request failed (${status}).`;
 }
 
-function parseJson(text: string): unknown {
+export function parseJson(text: string): unknown {
   try {
     return JSON.parse(text);
   } catch {
@@ -47,7 +47,7 @@ function parseJson(text: string): unknown {
   }
 }
 
-function serverMessage(data: unknown): string | undefined {
+export function serverMessage(data: unknown): string | undefined {
   const error = (data as { error?: unknown } | null)?.error;
   return typeof error === "string" && error.trim() ? error : undefined;
 }

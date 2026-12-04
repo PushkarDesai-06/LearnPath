@@ -42,7 +42,7 @@ export const config = {
     "/dashboard",
     "/topics",
     "/account",
-    "/tutor",
+    "/doubt",
     "/curriculum",
     "/onboarding",
     "/assessment",

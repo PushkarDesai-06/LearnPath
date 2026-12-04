@@ -11,8 +11,8 @@ for the critical Next.js-16 caveat.
 An adaptive learning platform. A learner describes what they want to learn; the
 system clarifies the goal, diagnoses their level with an adaptive quiz, generates
 a personalized curriculum, teaches it with AI-authored interactive lessons, adapts
-the path as the learner progresses, and offers a Socratic tutor — plus a progress
-dashboard.
+the path as the learner progresses, and offers a personal tutor that walks each
+lesson block by block and answers doubts, plus a progress dashboard.
 
 **Six features**, all implemented and verified end-to-end:
 
@@ -20,7 +20,7 @@ dashboard.
 2. Curriculum generation (prerequisite-ordered)
 3. Interactive lessons (text/code/analogy/example + inline practice)
 4. Adaptive progress (mastery model reorders/skips/revisits)
-5. Socratic tutor chat (guides, never reveals answers)
+5. Personal tutor (lesson walkthrough + doubts; text now, voice planned)
 6. Progress dashboard
 
 Plus an **onboarding clarity loop** (LLM judges if the topic description is clear
@@ -65,7 +65,8 @@ Add components with `npx shadcn@latest add <name>` (never hand-write into
 ```
 signup/login ─▶ /onboarding ─▶ /assessment ─▶ /curriculum (generate) ─▶ /learn/[id] ─▶ /dashboard
                   clarity loop    adaptive quiz   modules→lessons          lessons+practice   progress
-                                                                                  └─▶ /tutor (Socratic)
+                                                                                  ├─▶ tutor panel (walkthrough, doubts)
+                                                                                  └─▶ /doubt (topic doubts)
 ```
 
 1. **Auth** — the login page submits to Server Actions (`loginAction` /
@@ -209,22 +210,42 @@ timeSpentMs}` finalizes the lesson's mastery and runs `adaptCurriculum`
    Applied at write AND at read (`getDashboard`) so existing curricula get the
    rule without a migration. `getDashboard` (`lib/data/progress.ts`) is the
    dashboard aggregate (mastery rollups, time, recommended-next).
-7. **Tutor (multi-conversation)** — each topic has MANY threads. `POST /api/tutor
-{message, curriculumId?, conversationId?}` starts a new thread (no id) or
-   appends to one. The page server-renders the thread list and the newest
-   transcript (`lib/data/tutor.ts`); switching threads calls
-   `loadConversationAction` (a Server Action in `app/(shell)/tutor/actions.ts`),
-   and the rail re-sorts locally after a send. A conversation's
-   identity is its `_id`; `lessonRef` is only a context tag. (The old per-scope
-   UNIQUE chats index was replaced; if upgrading an existing DB, drop that index
-   manually — Mongoose won't.) **Grounding**: relevant topic
-   material (curriculum outline + lesson excerpts via keyword search,
-   `lib/ai/tools/topicLookup.ts`, scoped to userId+curriculumId) is INJECTED into
-   the prompt each turn. The same retrieval is also a defined Agents-SDK tool
-   (`makeTopicLookupTool`) but NOT attached to the live agent — the current model
-   (NVIDIA llama over Chat Completions) HANGS when a tool is present, so grounding
-   uses injection, not model-driven function calls. Re-attach the tool with a
-   tool-reliable model.
+7. **Personal tutor** — one `tutorSessions` doc per (user, topic, lesson):
+   `cursor`, `status`, a `recap` written when the walkthrough finishes, and two
+   threads that never mix: `messages[]` (walkthrough) and `doubts[]` (each capped
+   at 300). Each prompt carries only its own thread's history; the recap gathers
+   doubts from both. `lessonRef: null` holds the topic's General doubts. `/doubt`
+   lists General plus every lesson with doubts (`doubtsAt` desc) and continues
+   any of them; a lesson thread is asked via `/api/lesson/[id]/tutor` in doubt mode.
+   - **Walkthrough** (`app/(shell)/learn/[lessonId]/tutor/`): the client owns the
+     cursor and pacing (`LessonTutorProvider`, a phase machine: intro, thinking,
+     countdown, paused, practice, interactive, confirm, done). It sends one event
+     per step to `POST /api/lesson/[id]/tutor` (`step`, `practice_result`,
+     `doubt`, `finish`; `lib/server/lessonTutor.ts`). Auto-advance waits reading
+     time + 3s; typing pauses it. Practice: first miss gets a hint and the page
+     conceals the key (`PracticeBlock` asks `practiceGuide`), second miss gets the
+     explanation. The practice route still grades and counts mastery; the tutor
+     only reacts. Interactive blocks wait for "done". Demos that never rendered
+     are skipped.
+   - **Context horizon** (`lib/domain/tutor.ts`, `lib/ai/agents/tutor.ts`): covered
+     blocks condensed, current block in full, later blocks never sent. Keys only
+     in feedback prompts. Lesson doubt mode sees the whole lesson but only
+     answered keys. Earlier lessons come in as deterministic recaps (max 5), not
+     transcripts. Last 10 turns ride along.
+   - **Streaming** (`lib/ai/streamAgent.ts`): plain text. The server awaits the
+     first chunk, retries once on failure or an empty reply (not on the 90s
+     timeout), and returns a JSON 502 otherwise. Turns are saved only after the
+     whole reply streams.
+   - **Topic doubts** (`lib/server/topicDoubt.ts`): outline + keyword-matched
+     excerpts from lessons the learner has opened (`lookupTopicMaterial`
+     `coveredOnly`), injected per turn. The retrieval also exists as an Agents SDK
+     tool but is NOT attached: the NVIDIA models hang when a tool is present over
+     Chat Completions.
+   - **Layout**: desktop aside on the right; phone bottom sheet that minimises to a
+     pill. Closing a started walkthrough docks it as a "Tutor" row in the sidebar
+     (`components/shell/TutorDock.tsx`, localStorage).
+   - `TUTOR_MODEL` overrides `GEMINI_MODEL` for the tutor. Use a fast model:
+     reasoning models take 30-90s before the first word.
 
 ---
 
@@ -255,6 +276,7 @@ lib/
                             return a parsed, schema-valid object — and retries once with a corrective nudge.
     schemas.ts           All zod schemas for agent outputs (used as outputType; flat/shallow on purpose).
     agents/              clarity, assessment(quizGen), grading, curriculum, lesson, tutor.
+    streamAgent.ts       streamAgentText + streamTextResponse (plain-text streaming for the tutor).
   domain/                PURE logic (no I/O), unit-testable:
     assessment.ts        Batch-quiz scoring: band accuracy, contiguous-pass level estimate,
                             non-monotonic "needs another round" check, result computation.
@@ -262,12 +284,16 @@ lib/
     grade.ts             gradeMcq + outcomeFromGrade. Shared by the assessment/practice routes
                             AND by the lesson page (client-side MCQ grading) — one grader, no drift.
     adapt.ts             orderModules (topo sort) + adaptCurriculum (reorder/status).
+    tutor.ts             Tutor walk order, practice feedback ladder, pacing, prompt context builders, recap.
   server/                Route helpers bridging AI + domain + DB:
     assessmentFlow.ts    generateQuizRound + publicQuestion (hides answer) + reviewItem.
     curriculumBuild.ts   AI output → CurriculumDoc (ids, prereq mapping, mastery seeding).
     curriculumView.ts    publicCurriculum projection (ObjectId→string).
     curriculumLocate.ts  locateLesson + publicLessonBlock (ships the MCQ key+explanation for
                             instant client grading; hides everything for short answers).
+    lessonTutor.ts       One lesson tutor turn (step / practice_result / doubt / finish).
+    topicDoubt.ts        The topic doubt thread behind /doubt.
+    tutorSession.ts      tutorSessions upsert, append (capped), recaps of finished lessons.
   data/                  ⭐ Server-only data access layer (`import "server-only"`). What pages render from:
     topics.ts, progress.ts (getDashboard), lesson.ts (readLessonView / ensureLessonQueued),
     tutor.ts, onboarding.ts, assessment.ts. userId args are HEX STRINGS (see §6).
@@ -277,7 +303,7 @@ lib/
   client/api.ts          Browser fetch helper for the remaining POSTs + the lesson poller.
 app/api/                 Route handlers: mutations + the lesson poller GET (see README table).
 app/(shell)/             Signed-in product pages inside the sidebar shell: dashboard, learn/[lessonId],
-                         tutor, flashcards, topics, account. Its layout reads the user, sidebar
+                         doubt, flashcards, topics, account. Its layout reads the user, sidebar
                          cookies and prefs, then streams the sidebar and the palette data behind
                          Suspense. Each page renders its own PageHeader + PageContainer.
 app/(focus)/             Distraction free flows with no sidebar: onboarding, assessment,
@@ -319,8 +345,10 @@ contentGenerated, topics[]...}}`, `version`.
 - **lessons** — generated content `blocks[]` (flat tagged shape, `kind` selects fields).
 - **progressEvents** — append-only log (lesson_started/completed, practice_answered,
   review_triggered, curriculum_reordered). Powers dashboard time + history.
-- **chats** — one tutor conversation thread each (`title`, `messages[]`); many
-  per topic, keyed by `_id`. `lessonRef` is a context tag, not identity.
+- **tutorSessions** — one per (user, topic, lesson), unique on
+  `{userId, curriculumId, lessonRef}`: walkthrough cursor/status, recap, and two
+  threads, `messages` (walkthrough) and `doubts` (+ `doubtsAt`). `lessonRef: null`
+  holds the topic's General doubts. Replaced the old `chats`.
 - **blockVariants** — "explain differently" rewrites, one per (block, style).
 - **flashcardDecks** — one generation record per lesson's cards (dedup + claim).
 - **flashcards** — one card each, with its review schedule; queried by `due`.
@@ -334,7 +362,7 @@ connect (`autoIndex` on in dev).
   own many; nothing is one-at-a-time.
 - `listTopics` (`lib/data/topics.ts`) lists them (uses `topicListItem` +
   `summarizeCurriculum` in `curriculumView.ts`). The UI hub is `app/(shell)/topics/page.tsx`.
-- Topic-scoped reads (`getDashboard`, `listConversations`, tutor POST) take an
+- Topic-scoped reads (`getDashboard`, `readDoubts`, `/api/doubt`) take an
   optional `curriculumId`; `resolveCurriculum(userId, curriculumId)` in
   `curriculumLocate.ts` selects it (default = most recent). Lessons are already
   global (resolved by unique `lessonRef`), and `progress/complete` already takes
@@ -343,7 +371,7 @@ connect (`autoIndex` on in dev).
   404s on miss — accepting a client-supplied id without the owner filter would let
   any user read another's topic. This is the #1 thing to preserve when adding
   topic-scoped endpoints.
-- **Frontend** always passes `?id=` on dashboard/tutor views (the server page
+- **Frontend** always passes `?id=` on dashboard/doubt views (the server page
   reads it from `searchParams`; the topic switcher changes it with
   `router.push`, and the page's `<Suspense key={id}>` shows the skeleton); "New topic" links
   to `/onboarding?new=1`, which sends `restart:true` on the first clarity message
@@ -403,7 +431,7 @@ connect (`autoIndex` on in dev).
     different keys, so cached DAL fns take the hex string.
   - `import "server-only"` is compiled by Next but the npm package isn't
     installed, so Vitest can't resolve it. Keep it to `lib/data/*`,
-    `lib/auth/current.ts`, `lib/auth/actions.ts` and tutor `actions.ts` — never in
+    `lib/auth/current.ts` and `lib/auth/actions.ts` — never in
     a module `test/unit` imports (or add a Vitest alias stub first).
   - The root-layout Nav does NOT re-render on client navigation. After a
     mutation that changes what it shows (topics, mastery), call
@@ -496,9 +524,11 @@ connect (`autoIndex` on in dev).
 2. **Test coverage gaps.** Unit tests cover `lib/domain/*`, `server/*`, `auth`, and
    `http`; live-LLM integration tests cover the agents. NOT yet covered: the
    `app/api/**` route handlers (e2e), the DB layer, `auth/session` (JWT), and the
-   tutor agent (needs a DB-seeded topic). Route/e2e tests against a seeded Mongo are
+   tutor agent's replies (prompt builders and the context horizon are unit tested). Route/e2e tests against a seeded Mongo are
    the next target.
-3. **Tutor chat** is request/response (no streaming). Consider streaming for UX.
+3. **Tutor latency** depends on the model: every walkthrough step waits on a
+   reply. Next steps: prefetch the next block's explanation during the pause, a
+   per-user daily turn limit, and voice (Gemini Live) on top of the same events.
 4. **Lesson regeneration**: lessons are generated once and cached. Learners can
    have single blocks rewritten (block variants, see §5), but there is still no
    whole-lesson rewrite, no "another question like this" for practice blocks, and

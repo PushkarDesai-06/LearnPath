@@ -1,13 +1,16 @@
 /**
- * Topic-material retrieval for the Socratic tutor.
+ * Topic-material retrieval for the tutor's doubt page.
  *
  * `lookupTopicMaterial` does a lightweight keyword search over the active
  * topic's curriculum outline + generated lesson content, returning a BOUNDED
- * blob the tutor can ground its guidance in. It's exposed two ways:
+ * blob the tutor can ground its answer in. With `coveredOnly` the outline lists
+ * only lessons the learner has opened, so the tutor answers from what they've
+ * covered instead of walking them through the rest of the path. It's exposed
+ * two ways:
  *   - injected into the tutor prompt every turn (grounding doesn't depend on the
  *     model deciding to call a function), and
  *   - as an Agents-SDK tool (`makeTopicLookupTool`) so the model can fetch more
- *     specific material on demand.
+ *     specific material on demand. Not attached to any agent yet.
  * Every lookup is scoped to the owner (userId + curriculumId) — same IDOR rule.
  */
 import { ObjectId } from "mongodb";
@@ -40,11 +43,14 @@ function lessonText(doc: LessonDoc): string {
     .join("\n");
 }
 
-function outline(cur: CurriculumDoc): string {
+function outline(cur: CurriculumDoc, only?: ReadonlySet<string>): string {
   return cur.modules
+    .map((m) => ({ ...m, lessons: only ? m.lessons.filter((l) => only.has(l.id)) : m.lessons }))
+    .filter((m) => m.lessons.length > 0)
     .map(
       (m) =>
-        `- Module "${m.title}": ${m.summary}\n` +
+        // A module summary names every lesson in it, so it would give away the unopened ones.
+        `- Module "${m.title}"${only ? "" : `: ${m.summary}`}\n` +
         m.lessons
           .map(
             (l) =>
@@ -71,19 +77,22 @@ export async function lookupTopicMaterial(params: {
   userId: ObjectId;
   curriculumId: ObjectId;
   query: string;
+  coveredOnly?: boolean;
 }): Promise<string> {
-  const { userId, curriculumId, query } = params;
+  const { userId, curriculumId, query, coveredOnly = false } = params;
 
   const curricula = await curriculaCollection();
   const cur = await curricula.findOne({ _id: curriculumId, userId }).lean();
   if (!cur) return "No topic material available.";
 
-  let out = `Topic: "${cur.title}" (domain: ${cur.domain})\n\nCurriculum outline:\n${outline(cur)}`;
-
   const lessons = await lessonsCollection();
   const docs = (
     await lessons.find({ userId, curriculumId }).limit(MAX_LESSONS_SCANNED).lean()
   ).filter((d) => d.blocks.length > 0);
+
+  const covered = coveredOnly ? new Set(docs.map((d) => d.lessonRef)) : undefined;
+  const heading = coveredOnly ? "Lessons opened so far" : "Curriculum outline";
+  let out = `Topic: "${cur.title}" (domain: ${cur.domain})\n\n${heading}:\n${outline(cur, covered) || "(none yet)"}`;
 
   const qTokens = new Set(tokenize(query));
   if (qTokens.size > 0 && docs.length > 0) {

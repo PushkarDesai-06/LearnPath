@@ -35,8 +35,8 @@ function destination(target: SequenceTarget, scope: string) {
       return `/dashboard${scope}`;
     case "review":
       return `/flashcards${scope}`;
-    case "tutor":
-      return `/tutor${scope}`;
+    case "doubt":
+      return `/doubt${scope}`;
     case "topics":
       return "/topics";
     case "account":

@@ -32,7 +32,7 @@ function DeleteBody({
         <AlertDialogTitle>Delete {topic.title}?</AlertDialogTitle>
         <AlertDialogDescription>
           This permanently removes the topic with all of its lessons,
-          flashcards, tutor chats and progress. It cannot be undone. Archive it
+          flashcards, tutor sessions and progress. It cannot be undone. Archive it
           instead if you may want it back.
         </AlertDialogDescription>
       </AlertDialogHeader>

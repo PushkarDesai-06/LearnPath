@@ -5,7 +5,12 @@
  * Component: ids are hex strings, dates are ISO strings, no ObjectIds. Client
  * islands `import type` from this file; it has no runtime code.
  */
-import type { DashboardPrefs, FlashcardSchedule, VariantStyle } from "@/lib/db/models";
+import type {
+  DashboardPrefs,
+  FlashcardSchedule,
+  TutorTurnKind,
+  VariantStyle,
+} from "@/lib/db/models";
 
 export interface CurriculumSummary {
   modulesTotal: number;
@@ -248,22 +253,37 @@ export type FlashcardsPageData =
 
 // ── Tutor ───────────────────────────────────────────────────────────────────
 
-export interface ConversationSummary {
-  id: string;
-  title: string;
-  messageCount: number;
-  updatedAt: string;
+export interface TutorMessageDTO {
+  role: "learner" | "tutor";
+  kind: TutorTurnKind;
+  text: string;
+  blockIndex: number | null;
+  mode: "walkthrough" | "doubt";
 }
 
-export interface ChatMessageDTO {
-  role: "user" | "assistant";
-  content: string;
+/** A lesson's tutor session: the walkthrough (to resume) and its doubt thread. */
+export interface LessonTutorDTO {
+  cursor: number;
+  status: "active" | "completed";
+  messages: TutorMessageDTO[];
+  doubts: TutorMessageDTO[];
 }
 
-export interface ConversationDTO {
-  conversationId: string;
+/** One entry in /doubt's thread list. `lessonRef: null` is the topic's General thread. */
+export interface DoubtThreadDTO {
+  lessonRef: string | null;
   title: string;
-  messages: ChatMessageDTO[];
+  moduleTitle: string | null;
+  doubtCount: number;
+  lastAt: string | null;
+}
+
+export interface DoubtsPageDTO {
+  curriculumId: string;
+  topicTitle: string;
+  threads: DoubtThreadDTO[];
+  selected: DoubtThreadDTO;
+  messages: TutorMessageDTO[];
 }
 
 // ── Onboarding ──────────────────────────────────────────────────────────────

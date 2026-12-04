@@ -22,7 +22,7 @@ describe("advanceSequence", () => {
   it.each([
     ["d", "dashboard"],
     ["R", "review"],
-    ["t", "tutor"],
+    ["q", "doubt"],
     ["a", "topics"],
     ["s", "account"],
   ])("resolves G then %s", (key, target) => {

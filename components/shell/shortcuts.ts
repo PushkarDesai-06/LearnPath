@@ -21,7 +21,7 @@ export const SHORTCUTS: ShortcutGroup[] = [
     items: [
       { keys: ["G", "then", "D"], label: "Dashboard" },
       { keys: ["G", "then", "R"], label: "Review (flashcards)" },
-      { keys: ["G", "then", "T"], label: "Tutor" },
+      { keys: ["G", "then", "Q"], label: "Doubts" },
       { keys: ["G", "then", "A"], label: "All topics" },
       { keys: ["G", "then", "S"], label: "Account settings" },
     ],

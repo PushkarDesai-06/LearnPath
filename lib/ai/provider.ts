@@ -32,3 +32,8 @@ export function getRunner(): Runner {
 export function modelName(): string {
   return env.geminiModel;
 }
+
+/** The tutor's model, same provider. Falls back to the shared model. */
+export function tutorModelName(): string {
+  return env.tutorModel;
+}

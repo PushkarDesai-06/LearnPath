@@ -22,6 +22,6 @@ export const OPEN_PALETTE_EVENT = "lp:open-palette";
 export const OPEN_SHORTCUTS_EVENT = "lp:open-shortcuts";
 
 /** Pages that scope themselves to `?id=`. Anywhere else a topic is announced or absent. */
-export const TOPIC_SCOPED_ROUTES = ["/dashboard", "/tutor", "/flashcards"];
+export const TOPIC_SCOPED_ROUTES = ["/dashboard", "/doubt", "/flashcards"];
 
 export const NEW_TOPIC_HREF = "/onboarding?new=1";

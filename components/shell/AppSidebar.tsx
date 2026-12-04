@@ -8,6 +8,7 @@ import { PrimaryNav, SidebarSearch } from "@/components/shell/SidebarNav";
 import { LessonGroup } from "@/components/shell/SidebarLessons";
 import { ArchivedGroup, TopicsGroup } from "@/components/shell/SidebarTopics";
 import { SidebarFooter } from "@/components/shell/SidebarFooter";
+import { SidebarTutorRow } from "@/components/shell/TutorDock";
 import { useShellView } from "@/components/shell/useShellView";
 import { useSidebarUi } from "@/components/shell/SidebarUi";
 import { usePinActions } from "@/components/shell/usePinActions";
@@ -73,6 +74,7 @@ export function AppSidebar({
         topicId={fallbackId}
         dueCards={navTopic?.dueCards ?? 0}
       />
+      <SidebarTutorRow />
       <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto pb-2 [scrollbar-color:var(--border-strong)_transparent] [scrollbar-width:thin]">
         <LessonGroup
           id="group:pinned"

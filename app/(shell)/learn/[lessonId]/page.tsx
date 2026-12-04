@@ -5,7 +5,6 @@ import { requireUserOrRedirect } from "@/lib/auth/current";
 import { readLessonView } from "@/lib/data/lesson";
 import type { LessonBlockDTO, LessonDTO, ShellTopic } from "@/lib/data/types";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
 import { StatusIcon } from "@/components/StatusIcon";
 import { Markdown } from "@/components/Markdown";
 import { ActiveTopicMarker } from "@/components/ActiveTopic";
@@ -31,11 +30,15 @@ import { LessonFooter } from "./LessonFooter";
 import { LessonFlashcards } from "./LessonFlashcards";
 import { LessonPoller } from "./LessonPoller";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { readLessonTutor } from "@/lib/data/tutor";
+import { LessonTutorProvider, type TutorMode } from "./tutor/LessonTutorProvider";
+import { TutorHeaderButtons, TutorWorkspace } from "./tutor/TutorWorkspace";
+import { tutorBlockMeta } from "./tutor/blockMeta";
 
 /** The lesson isn't written yet. It keeps building in the background. */
 function LessonGenerating({ curriculumId }: { curriculumId: string }) {
   return (
-    <div className="mx-auto flex w-full flex-col gap-10 py-10">
+    <div className="mx-auto flex w-full flex-col py-10">
       <div
         role="status"
         className="animate-in fade-in-0 flex flex-col items-center gap-4 text-center duration-300"
@@ -58,16 +61,6 @@ function LessonGenerating({ curriculumId }: { curriculumId: string }) {
           </Link>
         </Button>
       </div>
-      <div aria-hidden className="flex flex-col gap-6">
-        {Array.from({ length: 2 }).map((_, i) => (
-          <div key={i} className="flex flex-col gap-2">
-            <Skeleton className="h-3 w-20" />
-            <Skeleton className="h-4 w-full" />
-            <Skeleton className="h-4 w-full" />
-            <Skeleton className="h-4 w-2/3" />
-          </div>
-        ))}
-      </div>
     </div>
   );
 }
@@ -78,6 +71,23 @@ function ProseBlock({ block }: { block: LessonBlockDTO }) {
       <BlockLabel kind={block.kind} />
       <Markdown>{block.markdown ?? ""}</Markdown>
     </section>
+  );
+}
+
+function LessonBlock({ block, lessonId }: { block: LessonBlockDTO; lessonId: string }) {
+  if (block.kind === "practice") return <PracticeBlock block={block} lessonId={lessonId} />;
+  if (block.kind === "interactive") return <InteractiveBlock block={block} lessonId={lessonId} />;
+  const content = block.kind === "code" ? <CodeBlock block={block} /> : <ProseBlock block={block} />;
+  if (!block.blockKey) return content;
+  return (
+    <BlockVariants
+      lessonId={lessonId}
+      blockKey={block.blockKey}
+      kind={block.kind}
+      initial={block.variants ?? []}
+    >
+      {content}
+    </BlockVariants>
   );
 }
 
@@ -99,42 +109,12 @@ function LessonArticle({
         <h1 className="h-display text-3xl sm:text-4xl">{lesson.title}</h1>
       </header>
 
-      {lesson.blocks.map((b, i) => {
-        if (b.kind === "practice")
-          return (
-            <PracticeBlock
-              key={b.questionId ?? i}
-              block={b}
-              lessonId={lesson.id}
-            />
-          );
-        if (b.kind === "interactive")
-          return (
-            <InteractiveBlock
-              key={b.blockId ?? i}
-              block={b}
-              lessonId={lesson.id}
-            />
-          );
-        const content =
-          b.kind === "code" ? (
-            <CodeBlock block={b} />
-          ) : (
-            <ProseBlock block={b} />
-          );
-        if (!b.blockKey) return <div key={i}>{content}</div>;
-        return (
-          <BlockVariants
-            key={b.blockKey}
-            lessonId={lesson.id}
-            blockKey={b.blockKey}
-            kind={b.kind}
-            initial={b.variants ?? []}
-          >
-            {content}
-          </BlockVariants>
-        );
-      })}
+      {lesson.blocks.map((b, i) => (
+        // The tutor finds, scrolls to and highlights blocks by this index.
+        <div key={b.questionId ?? b.blockKey ?? b.blockId ?? i} data-block-index={i}>
+          <LessonBlock block={b} lessonId={lesson.id} />
+        </div>
+      ))}
 
       <LessonFlashcards
         lessonId={lesson.id}
@@ -169,12 +149,18 @@ function neighborsOf(
   };
 }
 
+function requestedTutor(value: string | string[] | undefined, mode: TutorMode) {
+  return value === "1" ? mode : null;
+}
+
 export default async function LessonPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ lessonId: string }>;
+  searchParams: Promise<{ tutor?: string | string[]; doubt?: string | string[] }>;
 }) {
-  const { lessonId } = await params;
+  const [{ lessonId }, query] = await Promise.all([params, searchParams]);
   const user = await requireUserOrRedirect();
   // Pure read, never enqueues (see LessonPoller for where that happens).
   const view = await readLessonView(user._id.toHexString(), lessonId);
@@ -203,6 +189,12 @@ export default async function LessonPage({
 
   const neighbors = context ? neighborsOf(context.topic, lessonId) : null;
   const lessonLink = context?.module.lessons.find((l) => l.id === lessonId);
+  const tutorSession =
+    view.status === "ready"
+      ? await readLessonTutor(user._id.toHexString(), curriculumId, lessonId)
+      : null;
+  const initialTutor =
+    requestedTutor(query.doubt, "doubt") ?? requestedTutor(query.tutor, "walkthrough");
 
   const body = (
     <PageContainer width="reading">
@@ -243,18 +235,46 @@ export default async function LessonPage({
           masteryScore={lessonLink?.masteryScore ?? 0}
           initialPinned={shell.pins.some((pin) => pin.lessonId === lessonId)}
         >
-          <PageHeader
-            breadcrumbs={breadcrumbs}
-            actions={
-              <LessonHeaderActions
-                previous={neighbors.previous}
-                next={neighbors.next}
+          {view.status === "ready" ? (
+            <LessonTutorProvider
+              key={lessonId}
+              lessonId={lessonId}
+              lessonTitle={view.lesson.title}
+              blocks={view.lesson.blocks.map(tutorBlockMeta)}
+              session={tutorSession}
+              initialOpen={initialTutor}
+            >
+              <PageHeader
+                breadcrumbs={breadcrumbs}
+                actions={
+                  <>
+                    <LessonHeaderActions
+                      previous={neighbors.previous}
+                      next={neighbors.next}
+                    />
+                    <TutorHeaderButtons />
+                  </>
+                }
+                menu={<LessonMenu />}
               />
-            }
-            menu={<LessonMenu />}
-          />
-          {view.status === "ready" && <ReadingProgress />}
-          {body}
+              <ReadingProgress />
+              <TutorWorkspace>{body}</TutorWorkspace>
+            </LessonTutorProvider>
+          ) : (
+            <>
+              <PageHeader
+                breadcrumbs={breadcrumbs}
+                actions={
+                  <LessonHeaderActions
+                    previous={neighbors.previous}
+                    next={neighbors.next}
+                  />
+                }
+                menu={<LessonMenu />}
+              />
+              {body}
+            </>
+          )}
         </LessonControlsProvider>
       ) : (
         <>

@@ -10,7 +10,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   assessmentsCollection,
   blockVariantsCollection,
-  chatsCollection,
+  tutorSessionsCollection,
   curriculaCollection,
   flashcardDecksCollection,
   flashcardsCollection,
@@ -74,8 +74,9 @@ async function seedTopic() {
     _id: new ObjectId(), ...scope, lessonRef, deckId, front: "f", back: "b", due: new Date(Date.now() - 1000),
     reps: 0, intervalDays: 0, ease: 2.5, lapses: 0, reviewCount: 0, createdAt: now, updatedAt: now,
   });
-  await (await chatsCollection()).create({
-    _id: new ObjectId(), ...scope, title: "chat", messages: [], createdAt: now, updatedAt: now,
+  await (await tutorSessionsCollection()).create({
+    _id: new ObjectId(), ...scope, lessonRef, cursor: 0, status: "active", messages: [],
+    createdAt: now, updatedAt: now,
   });
   await (await progressEventsCollection()).create([
     { _id: new ObjectId(), ...scope, lessonRef, type: "lesson_completed", at: now },
@@ -101,7 +102,7 @@ const counts = async (topic: { userId: ObjectId; curriculumId: ObjectId }) => {
     blockVariantsCollection().then((c) => c.countDocuments(scope)),
     flashcardDecksCollection().then((c) => c.countDocuments(scope)),
     flashcardsCollection().then((c) => c.countDocuments(scope)),
-    chatsCollection().then((c) => c.countDocuments(scope)),
+    tutorSessionsCollection().then((c) => c.countDocuments(scope)),
     progressEventsCollection().then((c) => c.countDocuments(scope)),
   ]);
 };
@@ -112,7 +113,7 @@ describe.skipIf(!uri)("topic lifecycle against MongoDB", () => {
     vi.stubEnv("MONGODB_DB", `learnpath_test_${randomUUID().replaceAll("-", "")}`);
     for (const collection of [
       curriculaCollection, lessonsCollection, progressEventsCollection, blockVariantsCollection,
-      flashcardDecksCollection, flashcardsCollection, chatsCollection, userPrefsCollection,
+      flashcardDecksCollection, flashcardsCollection, tutorSessionsCollection, userPrefsCollection,
     ]) {
       await (await collection()).init();
     }

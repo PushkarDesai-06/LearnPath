@@ -1,6 +1,6 @@
 "use client";
 
-import { Home, Layers, LayoutGrid, MessageSquare } from "lucide-react";
+import { Home, Layers, LayoutGrid, MessageCircleQuestionMark } from "lucide-react";
 import { Kbd } from "@/components/ui/kbd";
 import { SearchIcon } from "@/components/icons/animated";
 import {
@@ -68,10 +68,10 @@ export function PrimaryNav({ pathname, topicId, dueCards }: PrimaryNavProps) {
       trailing: <CountChip value={dueCards} />,
     },
     {
-      href: `/tutor${scope}`,
-      route: "/tutor",
-      label: "Tutor",
-      icon: <MessageSquare />,
+      href: `/doubt${scope}`,
+      route: "/doubt",
+      label: "Doubts",
+      icon: <MessageCircleQuestionMark />,
     },
     {
       href: "/topics",

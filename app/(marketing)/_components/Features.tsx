@@ -91,8 +91,8 @@ export function Features() {
           delay={160}
           icon={MessagesSquare}
           iconMotion="group-hover:-translate-y-0.5 group-hover:scale-110"
-          title="Socratic tutor"
-          text="Grounded in your own lessons. Ask for the answer and it hands you the next question instead."
+          title="Personal tutor"
+          text="Walks you through each lesson block by block and answers doubts about what's on screen, without burying you in what comes later."
         >
           <TutorDemo />
         </FeatureCard>

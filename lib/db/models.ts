@@ -297,27 +297,72 @@ export interface ProgressEventDoc {
 }
 
 // ---------------------------------------------------------------------------
-// chats (Socratic tutor history)
+// tutorSessions (the lesson walkthrough tutor and the topic doubt chat)
 // ---------------------------------------------------------------------------
 
-export interface ChatMessage {
-  role: "user" | "assistant";
-  content: string;
+/**
+ * What a turn was for. The tutor explains a block, introduces a practice
+ * question or a demo, gives feedback on an answer, replies to a doubt, or wraps
+ * up. The learner asks a doubt or answers a practice question.
+ */
+export type TutorTurnKind =
+  | "explain"
+  | "practice"
+  | "interactive"
+  | "feedback"
+  | "reply"
+  | "wrap"
+  | "doubt"
+  | "answer";
+
+export interface TutorMessage {
+  role: "learner" | "tutor";
+  kind: TutorTurnKind;
+  text: string;
+  /** The lesson block the turn was about; null for topic doubts and wrap-ups. */
+  blockIndex: number | null;
+  /** The thread the turn belongs to; matches the array it's stored in. */
+  mode: TutorThread;
   at: Date;
 }
 
 /**
- * One tutor conversation thread. Identity is `_id` (the conversationId) — a
- * topic can have MANY conversations. `lessonRef` is just a context tag for where
- * the thread was started, NOT part of the conversation's identity.
+ * The two conversations a learner has with the tutor. They never share turns:
+ * a lesson's walkthrough and its doubts are separate threads, and neither
+ * prompt sees the other's history.
  */
-export interface ChatDoc {
+export type TutorThread = "walkthrough" | "doubt";
+
+/**
+ * One tutor session per lesson (`lessonRef` set) plus one per topic
+ * (`lessonRef: null`) for its General doubts. Identity is (userId,
+ * curriculumId, lessonRef), enforced by a unique index.
+ *
+ * `messages` is the lesson's walkthrough and `doubts` its doubt thread; the
+ * topic session only uses `doubts`. `doubtsAt` orders threads on /doubt.
+ * `cursor` is the block the walkthrough is on, so a learner who leaves can pick
+ * up where they were. A finished walkthrough keeps a short `recap` that the
+ * next lessons' tutor reads, which is how context carries across lessons
+ * without one endless conversation.
+ */
+export interface TutorSessionDoc {
   _id: ObjectId;
   userId: ObjectId;
   curriculumId: ObjectId;
-  lessonRef?: string | null; // context tag: lesson the thread was started from
-  title: string;
-  messages: ChatMessage[];
+  lessonRef: string | null;
+  cursor: number;
+  status: "active" | "completed";
+  messages: TutorMessage[];
+  doubts?: TutorMessage[];
+  doubtsAt?: Date | null;
+  /**
+   * Bumped by every clear. A doubt reply saves only if the thread is still at
+   * the generation it started on, so a reply still streaming during a clear
+   * can't bring the cleared thread back. Missing on older docs, meaning 0.
+   */
+  doubtsGeneration?: number;
+  recap?: string | null;
+  completedAt?: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }

@@ -94,7 +94,7 @@ function Button({
     >
       {loading ? (
         <>
-          <span className="inline-flex items-center justify-center gap-[inherit] opacity-25">
+          <span className="inline-flex items-center justify-center gap-[inherit] opacity-0">
             {children}
           </span>
           <Loader2Icon

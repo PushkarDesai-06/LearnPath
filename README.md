@@ -5,7 +5,8 @@
 A learner describes a goal in plain language. LearnPath clarifies it, diagnoses their
 level with a generated diagnostic, authors a prerequisite-ordered curriculum, teaches it
 with interactive lessons, and continuously reorders the path from measured mastery — with
-a Socratic tutor grounded in the learner's own material alongside it.
+a personal tutor that walks each lesson with them, block by block, and answers doubts
+from the learner's own material.
 
 <sub>Next.js 16 (App Router, RSC) · React 19 · MongoDB + Mongoose · OpenAI Agents SDK · Zod · Tailwind v4 + shadcn/ui · Vitest</sub>
 
@@ -123,7 +124,7 @@ flowchart TD
   E -->|"EWMA update"| F["adaptCurriculum()<br/><i>reorder · skip · revisit</i>"]
   F --> E
   E --> G["Dashboard<br/><i>rollups, recommended next</i>"]
-  E -.-> H["Socratic tutor<br/><i>grounded in this topic</i>"]
+  E -.-> H["Personal tutor<br/><i>walks the lesson · answers doubts</i>"]
 ```
 
 **Diagnostic.** Eight MCQs spread across five difficulty bands, generated in a single call
@@ -231,16 +232,42 @@ request practice-only grading with `countsTowardMastery: false`; the server's
 persisted receipt decides whether a counted attempt is still available. Progress
 events use stable IDs so retrying also repairs interrupted event logging.
 
-### Tutor grounding
+### The personal tutor
 
-Each topic holds many conversation threads, keyed by `_id`. Relevant material — the
-curriculum outline plus lesson excerpts found by keyword search, scoped to
-`userId + curriculumId` — is injected into the prompt every turn.
+The tutor sits beside a ready lesson: on the right on desktop, as a bottom sheet (or a
+pill when minimised) on a phone. It has two modes.
 
-The same retrieval also exists as a proper Agents SDK tool, but it is **not** attached to
-the live agent: the current model hangs when a tool is present over Chat Completions. Point
-`GEMINI_MODEL` at a tool-reliable model and the tool can be re-attached in place of
-injection.
+**Walkthrough.** The tutor leads, one block at a time. The browser owns the cursor and the
+pacing (`LessonTutorProvider`): after each explanation it waits for reading time plus a
+3 second pause, then moves on unless the learner types, pauses, or turns auto-advance off.
+Practice questions are answered on the page; the first miss gets one hint (the page hides
+the key so the retry is real), the second gets the full explanation. Interactive demos get
+a "what to try" note and wait for "done". Reopening a lesson offers resume, start over, or
+jump to a block.
+
+**Doubts.** One "Ask doubt" button answers questions about the whole lesson without moving
+the walkthrough. Each lesson's doubts are their own thread, separate from its walkthrough:
+neither prompt sees the other's turns, and only the recap gathers doubts from both. The
+`/doubt` page lists every thread (a topic-wide General thread, then each lesson with doubts)
+and any of them can be continued there.
+
+**What the model sees** is the point of the design (`lib/domain/tutor.ts`,
+`lib/ai/agents/tutor.ts`). In the walkthrough: covered blocks condensed, the current block in
+full, and nothing after it, so the tutor can't run ahead. Practice keys appear only when the
+tutor reacts to an answer, and only as "never reveal" during the hint. Doubt mode sees the
+whole lesson but only the keys of questions already answered. Earlier lessons arrive as
+short deterministic recaps (objectives, doubts asked, questions missed) saved when a
+walkthrough finishes, never as transcripts. Each request carries the last 10 turns.
+
+Replies stream as plain text (`lib/ai/streamAgent.ts`). The server waits for the first chunk
+so a provider failure (retried once) becomes a JSON error; a turn is saved only after the
+whole reply arrives. The tutor never moves mastery: the practice route still grades and
+counts the answer. `TUTOR_MODEL` picks the tutor's model separately from `GEMINI_MODEL`;
+use a fast, non-reasoning model, since a learner waits on every turn.
+
+The topic doubt page injects the curriculum outline plus lesson excerpts found by keyword
+search, limited to lessons the learner has opened. The same retrieval exists as an Agents
+SDK tool but isn't attached: some models hang when a tool is present over Chat Completions.
 
 ### Data model
 
@@ -253,7 +280,7 @@ injection.
 | `curricula` | modules → lessons, prerequisites, status, mastery scores, version |
 | `lessons` | generated content blocks (flat tagged shape; `kind` selects fields) |
 | `progressEvents` | append-only log — powers dashboard time and history |
-| `chats` | one tutor thread each; many per topic |
+| `tutorSessions` | one per (user, topic, lesson): cursor, status, recap, and two threads, `messages` (walkthrough) and `doubts`. `lessonRef: null` holds the topic's General doubts |
 | `blockVariants` | "explain differently" rewrites, one per (lesson block, style) |
 | `flashcardDecks` | one generation record per lesson's flashcards (dedup, claim, attempts) |
 | `flashcards` | one card each, with its review schedule (`due`, interval, ease, reps, lapses) |
@@ -337,7 +364,9 @@ for scripts (the app itself signs in through Server Actions).
 | `DELETE` | `/api/flashcards/[cardId]` | Remove a card |
 | `GET` | `/api/flashcards/export?id=` | A topic's cards as an Anki import file |
 | `POST` | `/api/progress/complete` | Finalize a lesson and run adaptation |
-| `POST` | `/api/tutor` | Socratic tutor — new thread, or continue with `conversationId` |
+| `POST` | `/api/lesson/[id]/tutor` | One tutor turn (`step`, `practice_result`, `doubt`, `finish`); streams `text/plain` |
+| `POST` | `/api/doubt` | Ask in the topic's General thread; streams `text/plain` (a lesson thread asks via `/api/lesson/[id]/tutor`) |
+| `DELETE` | `/api/doubt` | Clear one doubt thread: the lesson's with `lessonRef`, else General |
 | `GET` | `/api/health` | Ops check (public) |
 
 Topic-scoped endpoints take an optional `curriculumId` (query or body) and default to the
@@ -369,7 +398,7 @@ route-level tests against a seeded Mongo are the next target.
 ## Frontend
 
 Server Components render every page; interactivity lives in small client islands
-(`LoginForm`, `PracticeBlock`, `LessonPoller`, `TutorChat`, `OnboardingChat`,
+(`LoginForm`, `PracticeBlock`, `LessonPoller`, `LessonTutorProvider`, `DoubtChat`, `OnboardingChat`,
 `AssessmentClient`). Anything crossing that boundary must be JSON-plain — the DTOs in
 `lib/data/types.ts` exist for exactly that.
 
