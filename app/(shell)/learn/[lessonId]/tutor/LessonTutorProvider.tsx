@@ -99,8 +99,12 @@ interface LessonTutorValue {
 export interface PracticeGuide {
   /** A wrong answer now gets a hint, so the page must not reveal the key yet. */
   concealWrong: boolean;
-  /** `answer` is what's graded (an MCQ's choice index); `shown` is what the learner sees. */
-  report: (answer: string, correct: boolean, shown: string) => void;
+  /**
+   * `answer` is what's graded (an MCQ's choice index); `shown` is what the
+   * learner sees. False when the walkthrough has moved past this question, so
+   * the tutor won't respond and the page should show the result itself.
+   */
+  report: (answer: string, correct: boolean, shown: string) => boolean;
 }
 
 const LessonTutorContext = createContext<LessonTutorValue | null>(null);
@@ -469,9 +473,13 @@ export function LessonTutorProvider({
     if (isMobile) setSheetExpanded(false);
   }, [isMobile]);
 
+  const stillAsking = useCallback((index: number) => {
+    const { cursor: current, phase: now, mode: showing } = live.current;
+    return showing === "walkthrough" && current === index && (now === "practice" || now === "thinking");
+  }, []);
+
   const reportPractice = useCallback(
-    async (questionId: string, answer: string, correct: boolean, shown: string) => {
-      const index = live.current.cursor;
+    async (index: number, questionId: string, answer: string, correct: boolean, shown: string) => {
       const missedBefore = misses.current.get(questionId) ?? 0;
       const attempt = missedBefore + 1;
       if (!correct) misses.current.set(questionId, attempt);
@@ -484,9 +492,10 @@ export function LessonTutorProvider({
       if (text === null) {
         // No hint arrived, so this miss shouldn't use up the learner's hint.
         misses.current.set(questionId, missedBefore);
-        setPhase("practice");
+        if (stillAsking(index)) setPhase("practice");
         return;
       }
+      if (!stillAsking(index)) return;
       const outcome = practiceFeedback(correct, attempt);
       if (outcome === "correct") beginCountdown(text);
       else if (outcome === "hint") setPhase("practice");
@@ -496,7 +505,7 @@ export function LessonTutorProvider({
       }
       if (isMobile && outcome !== "hint") setSheetExpanded(true);
     },
-    [beginCountdown, isMobile, send],
+    [beginCountdown, isMobile, send, stillAsking],
   );
 
   const practiceGuide = useCallback(
@@ -504,12 +513,17 @@ export function LessonTutorProvider({
       if (!questionId || mode !== "walkthrough") return null;
       if (phase !== "practice" && phase !== "thinking") return null;
       if (blocks[cursor]?.questionId !== questionId) return null;
+      const index = cursor;
       return {
         concealWrong: (misses.current.get(questionId) ?? 0) < PRACTICE_HINTS,
-        report: (answer, correct, shown) => void reportPractice(questionId, answer, correct, shown),
+        report: (answer, correct, shown) => {
+          if (!stillAsking(index)) return false;
+          void reportPractice(index, questionId, answer, correct, shown);
+          return true;
+        },
       };
     },
-    [blocks, cursor, mode, phase, reportPractice],
+    [blocks, cursor, mode, phase, reportPractice, stillAsking],
   );
 
   const value = useMemo<LessonTutorValue>(

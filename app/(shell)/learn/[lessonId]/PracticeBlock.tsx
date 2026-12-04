@@ -131,7 +131,9 @@ export function PracticeBlock({
         block.correctKey ?? undefined,
         block.choices ?? undefined,
       );
-      const concealed = !!guide && !correct && guide.concealWrong;
+      const tutorTookIt =
+        guide?.report(value, correct, block.choices?.[Number(value)] ?? value) ?? false;
+      const concealed = tutorTookIt && !correct && !!guide?.concealWrong;
       setResult({
         correct,
         feedback: null,
@@ -140,7 +142,6 @@ export function PracticeBlock({
         concealed,
       });
       announce(correct, concealed);
-      guide?.report(value, correct, block.choices?.[Number(value)] ?? value);
       // A replay needs no round trip at all: nothing to record, and the key is
       // already here.
       if (counted) {
@@ -156,11 +157,11 @@ export function PracticeBlock({
     setGrading(true);
     try {
       const res = await record(value, counted);
-      const concealed = !!guide && !res.correct && guide.concealWrong;
+      const tutorTookIt = guide?.report(value, res.correct, value) ?? false;
+      const concealed = tutorTookIt && !res.correct && !!guide?.concealWrong;
       setResult({ ...res, concealed });
       if (counted) setSpent(true);
       announce(res.correct, concealed);
-      guide?.report(value, res.correct, value);
     } catch (err) {
       toast.error(
         err instanceof Error ? err.message : "Could not grade answer",

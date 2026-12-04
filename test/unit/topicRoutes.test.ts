@@ -12,7 +12,7 @@ const mocks = vi.hoisted(() => {
     user: vi.fn(),
     curriculaUpdate: vi.fn(), curriculaExists: vi.fn(), curriculaDelete: vi.fn(),
     lessonsDelete: vi.fn(), variantsDelete: vi.fn(), decksDelete: vi.fn(), cardsDelete: vi.fn(),
-    tutorSessionsDelete: vi.fn(), eventsDelete: vi.fn(), prefsUpdate: vi.fn(),
+    tutorSessionsDelete: vi.fn(), legacyChatsDelete: vi.fn(), eventsDelete: vi.fn(), prefsUpdate: vi.fn(),
     assessmentsDelete: vi.fn(), assessmentsExists: vi.fn(), onboardingDelete: vi.fn(),
     chain,
   };
@@ -27,6 +27,7 @@ vi.mock("@/lib/db/collections", () => ({
   flashcardDecksCollection: async () => ({ deleteMany: mocks.decksDelete }),
   flashcardsCollection: async () => ({ deleteMany: mocks.cardsDelete }),
   tutorSessionsCollection: async () => ({ deleteMany: mocks.tutorSessionsDelete }),
+  legacyChatsCollection: async () => ({ deleteMany: mocks.legacyChatsDelete }),
   progressEventsCollection: async () => ({ deleteMany: mocks.eventsDelete }),
   userPrefsCollection: async () => ({ updateOne: mocks.prefsUpdate }),
   assessmentsCollection: async () => ({ findOneAndDelete: mocks.assessmentsDelete, exists: mocks.assessmentsExists }),
@@ -52,7 +53,7 @@ beforeEach(() => {
   mocks.curriculaExists.mockResolvedValue({ _id: topicId });
   for (const fn of [
     mocks.lessonsDelete, mocks.variantsDelete, mocks.decksDelete, mocks.cardsDelete,
-    mocks.tutorSessionsDelete, mocks.eventsDelete, mocks.prefsUpdate, mocks.onboardingDelete,
+    mocks.tutorSessionsDelete, mocks.legacyChatsDelete, mocks.eventsDelete, mocks.prefsUpdate, mocks.onboardingDelete,
   ]) fn.mockResolvedValue({});
 });
 
@@ -120,7 +121,7 @@ describe("DELETE /api/topics/[id]", () => {
     mocks.curriculaDelete.mockReturnValue(lean(null));
     expect((await remove(req("DELETE"), ctx(topicId.toHexString()))).status).toBe(404);
     expect(mocks.curriculaDelete.mock.calls[0][0]).toEqual({ _id: topicId, userId });
-    for (const fn of [mocks.lessonsDelete, mocks.cardsDelete, mocks.tutorSessionsDelete, mocks.eventsDelete]) {
+    for (const fn of [mocks.lessonsDelete, mocks.cardsDelete, mocks.tutorSessionsDelete, mocks.legacyChatsDelete, mocks.eventsDelete]) {
       expect(fn).not.toHaveBeenCalled();
     }
   });
@@ -135,7 +136,7 @@ describe("DELETE /api/topics/[id]", () => {
     expect(res.status).toBe(200);
     for (const fn of [
       mocks.lessonsDelete, mocks.variantsDelete, mocks.decksDelete,
-      mocks.cardsDelete, mocks.tutorSessionsDelete, mocks.eventsDelete,
+      mocks.cardsDelete, mocks.tutorSessionsDelete, mocks.legacyChatsDelete, mocks.eventsDelete,
     ]) {
       expect(fn).toHaveBeenCalledWith(scope());
     }

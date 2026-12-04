@@ -10,6 +10,7 @@ import {
   curriculaCollection,
   flashcardDecksCollection,
   flashcardsCollection,
+  legacyChatsCollection,
   lessonsCollection,
   onboardingCollection,
   progressEventsCollection,
@@ -61,12 +62,13 @@ export async function deleteTopic(userId: ObjectId, id: ObjectId) {
   if (!curriculum) throw notFound("Topic not found");
 
   const scope = { userId, curriculumId: id };
-  const [lessons, variants, decks, cards, tutorSessions, events, prefs] = await Promise.all([
+  const [lessons, variants, decks, cards, tutorSessions, legacyChats, events, prefs] = await Promise.all([
     lessonsCollection(),
     blockVariantsCollection(),
     flashcardDecksCollection(),
     flashcardsCollection(),
     tutorSessionsCollection(),
+    legacyChatsCollection(),
     progressEventsCollection(),
     userPrefsCollection(),
   ]);
@@ -76,6 +78,7 @@ export async function deleteTopic(userId: ObjectId, id: ObjectId) {
     decks.deleteMany(scope),
     cards.deleteMany(scope),
     tutorSessions.deleteMany(scope),
+    legacyChats.deleteMany(scope),
     events.deleteMany(scope),
     prefs.updateOne(
       { userId },

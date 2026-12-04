@@ -472,3 +472,9 @@ export const blockVariantsCollection = () => ready(BlockVariant);
 export const flashcardDecksCollection = () => ready(FlashcardDeck);
 export const flashcardsCollection = () => ready(Flashcard);
 export const userPrefsCollection = () => ready(UserPrefs);
+
+/** The retired Socratic tutor's history: no model any more, only kept so deleting a topic still removes it. */
+export async function legacyChatsCollection() {
+  await connectMongoose();
+  return mongoose.connection.collection("chats");
+}
