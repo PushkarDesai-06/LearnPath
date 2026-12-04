@@ -4,7 +4,7 @@ export const SEQUENCE_WINDOW_MS = 1000;
 export const SEQUENCE_TARGETS = {
   d: "dashboard",
   r: "review",
-  t: "tutor",
+  q: "doubt",
   a: "topics",
   s: "account",
 } as const;

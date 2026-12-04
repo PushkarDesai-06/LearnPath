@@ -160,13 +160,6 @@ export const lessonContentSchema = z.object({
 });
 export type LessonContentOutput = z.infer<typeof lessonContentSchema>;
 
-// --- Socratic tutor ---
-export const tutorSchema = z.object({
-  reply: z.string(),
-  gaveDirectAnswer: z.boolean(),
-});
-export type TutorOutput = z.infer<typeof tutorSchema>;
-
 // --- block variants ("explain it differently") ---
 /**
  * The variant agent replies in plain markdown (no `outputType`, for the same

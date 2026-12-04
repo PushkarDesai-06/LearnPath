@@ -8,7 +8,8 @@ import {
   Eye,
   Focus,
   Layers,
-  MessageSquare,
+  GraduationCap,
+  MessageCircleQuestionMark,
   Pin,
   PinOff,
   PencilLine,
@@ -155,11 +156,11 @@ export function topicRowMenu(
     },
     {
       type: "link",
-      id: "ask-tutor",
-      label: "Ask tutor",
-      icon: <MessageSquare />,
-      href: `/tutor?id=${topic.id}`,
-      shortcut: "G T",
+      id: "ask-doubt",
+      label: "Ask a doubt",
+      icon: <MessageCircleQuestionMark />,
+      href: `/doubt?id=${topic.id}`,
+      shortcut: "G Q",
     },
     {
       type: "link",
@@ -267,7 +268,7 @@ export interface LessonMenuHandlers {
  * where the F key toggles it.
  */
 export function lessonRowMenu(
-  { curriculumId, lessonId, pinned }: LessonMenuTarget,
+  { lessonId, pinned }: LessonMenuTarget,
   handlers: LessonMenuHandlers,
 ): RowMenuEntry[] {
   const href = lessonHref({ lessonId });
@@ -302,10 +303,10 @@ export function lessonRowMenu(
     },
     {
       type: "link",
-      id: "ask-tutor",
-      label: "Ask tutor",
-      icon: <MessageSquare />,
-      href: `/tutor?id=${curriculumId}&lesson=${encodeURIComponent(lessonId)}`,
+      id: "walkthrough",
+      label: "Walk me through",
+      icon: <GraduationCap />,
+      href: `/learn/${encodeURIComponent(lessonId)}?tutor=1`,
     },
     {
       type: "action",
@@ -360,10 +361,10 @@ export function moduleRowMenu(
     },
     {
       type: "link",
-      id: "ask-tutor",
-      label: "Ask tutor about this module",
-      icon: <MessageSquare />,
-      href: `/tutor?id=${module.curriculumId}`,
+      id: "ask-doubt",
+      label: "Ask a doubt",
+      icon: <MessageCircleQuestionMark />,
+      href: `/doubt?id=${module.curriculumId}`,
     },
     {
       type: "copy",

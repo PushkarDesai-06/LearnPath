@@ -13,6 +13,7 @@ import { gradeMcq } from "@/lib/domain/grade";
 import { cn } from "@/lib/utils";
 import type { LessonBlockDTO } from "@/lib/data/types";
 import { BlockLabel } from "./BlockLabel";
+import { useOptionalLessonTutor } from "./tutor/LessonTutorProvider";
 
 interface PracticeResult {
   counted: boolean;
@@ -21,8 +22,33 @@ interface PracticeResult {
   explanation: string | null;
 }
 
-/** A graded attempt, plus whether it was the one that counted. */
-type Attempt = PracticeResult & { counted: boolean };
+/**
+ * A graded attempt, plus whether it was the one that counted. `concealed` is a
+ * wrong answer the tutor is giving a hint for: the key and explanation stay
+ * hidden so the retry is still worth something.
+ */
+type Attempt = PracticeResult & { counted: boolean; concealed: boolean };
+
+/** A wrong answer the tutor is hinting at: no key, no explanation, just a retry. */
+function HintPending({ onRetry }: { onRetry: () => void }) {
+  return (
+    <div className="animate-in fade-in-0 slide-in-from-bottom-2 flex flex-col gap-3 text-sm duration-300 ease-out">
+      <div className="bg-surface-2 border-border flex flex-col gap-1 rounded-lg border p-3">
+        <p className="flex items-center gap-2 font-semibold">
+          <CircleX aria-hidden className="size-4 shrink-0" />
+          Not quite
+        </p>
+        <p className="text-fg-2">Your tutor has a hint. Have another go once you&apos;ve read it.</p>
+      </div>
+      <div>
+        <Button size="sm" variant="secondary" onClick={onRetry}>
+          <RotateCcw data-icon="inline-start" />
+          Try again
+        </Button>
+      </div>
+    </div>
+  );
+}
 
 /** The three-dot "working on it" indicator used during agent grading. */
 function GradingIndicator() {
@@ -55,6 +81,10 @@ function GradingIndicator() {
  * are still graded (an MCQ locally, a short answer by the agent) but they do
  * NOT move mastery: the answer has been on screen since the first attempt, so
  * only that first one is honest signal.
+ *
+ * When the lesson tutor is waiting on this question, each answer is reported to
+ * it, and the first wrong one is shown without the key so the tutor's hint
+ * comes before the reveal.
  */
 export function PracticeBlock({
   block,
@@ -70,6 +100,7 @@ export function PracticeBlock({
   const [saveFailed, setSaveFailed] = useState(false);
   /** Set once the mastery-moving attempt has been made; reset does not clear it. */
   const [spent, setSpent] = useState(block.attempted ?? false);
+  const guide = useOptionalLessonTutor()?.practiceGuide(block.questionId) ?? null;
 
   /** Send the attempt to the server: the authoritative re-grade + mastery update. */
   const record = (value: string, counts: boolean) =>
@@ -81,9 +112,9 @@ export function PracticeBlock({
       },
     });
 
-  function announce(correct: boolean) {
+  function announce(correct: boolean, concealed: boolean) {
     if (correct) toast.success("Correct.");
-    else toast.warning("Not quite. Read the explanation.");
+    else if (!concealed) toast.warning("Not quite. Read the explanation.");
   }
 
   async function submit() {
@@ -100,13 +131,16 @@ export function PracticeBlock({
         block.correctKey ?? undefined,
         block.choices ?? undefined,
       );
+      const concealed = !!guide && !correct && guide.concealWrong;
       setResult({
         correct,
         feedback: null,
         explanation: block.explanation ?? null,
         counted,
+        concealed,
       });
-      announce(correct);
+      announce(correct, concealed);
+      guide?.report(value, correct, block.choices?.[Number(value)] ?? value);
       // A replay needs no round trip at all: nothing to record, and the key is
       // already here.
       if (counted) {
@@ -122,9 +156,11 @@ export function PracticeBlock({
     setGrading(true);
     try {
       const res = await record(value, counted);
-      setResult(res);
+      const concealed = !!guide && !res.correct && guide.concealWrong;
+      setResult({ ...res, concealed });
       if (counted) setSpent(true);
-      announce(res.correct);
+      announce(res.correct, concealed);
+      guide?.report(value, res.correct, value);
     } catch (err) {
       toast.error(
         err instanceof Error ? err.message : "Could not grade answer",
@@ -173,7 +209,7 @@ export function PracticeBlock({
               const key = String(i);
               // Only meaningful once graded; before that every choice is neutral.
               const isKey = key === (block.correctKey ?? "").trim();
-              const isCorrect = !!result && isKey;
+              const isCorrect = !!result && !result.concealed && isKey;
               const isYoursWrong = !!result && key === answer && !isKey;
               return (
                 <Label
@@ -233,6 +269,8 @@ export function PracticeBlock({
               )}
             </div>
           )
+        ) : result.concealed ? (
+          <HintPending onRetry={reset} />
         ) : (
           <div className="animate-in fade-in-0 slide-in-from-bottom-2 flex flex-col gap-3 text-sm duration-300 ease-out">
             <div className="bg-surface-2 border-border flex flex-col gap-2 rounded-lg border p-3">

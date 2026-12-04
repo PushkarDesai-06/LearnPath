@@ -180,8 +180,10 @@ export function LessonHeaderActions({
 }) {
   const { pinned, togglePin } = useLessonControls();
 
+  // Phones keep the header for the tutor buttons; pin is in the menu, and the
+  // footer links to the next lesson.
   return (
-    <>
+    <div className="flex items-center gap-1.5 max-sm:hidden">
       <NeighborButton neighbor={previous} direction="previous" />
       <NeighborButton neighbor={next} direction="next" />
       <FocusToggle />
@@ -200,7 +202,7 @@ export function LessonHeaderActions({
         </TooltipTrigger>
         <TooltipContent shortcut="P">{pinned ? "Unpin" : "Pin"}</TooltipContent>
       </Tooltip>
-    </>
+    </div>
   );
 }
 

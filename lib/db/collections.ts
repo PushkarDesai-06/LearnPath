@@ -17,7 +17,6 @@ import { connectMongoose } from "@/lib/db/client";
 import type {
   AssessmentDoc,
   BlockVariantDoc,
-  ChatDoc,
   CurriculumDoc,
   FlashcardDeckDoc,
   FlashcardDoc,
@@ -25,6 +24,7 @@ import type {
   OnboardingDoc,
   ProgressEventDoc,
   SessionDoc,
+  TutorSessionDoc,
   UserDoc,
   UserPrefsDoc,
 } from "@/lib/db/models";
@@ -149,10 +149,17 @@ const lessonBlockSchema = new Schema(
   subOpts,
 );
 
-const chatMessageSchema = new Schema(
+const tutorMessageSchema = new Schema(
   {
-    role: { type: String, enum: ["user", "assistant"], required: true },
-    content: { type: String, required: true },
+    role: { type: String, enum: ["learner", "tutor"], required: true },
+    kind: {
+      type: String,
+      enum: ["explain", "practice", "interactive", "feedback", "reply", "wrap", "doubt", "answer"],
+      required: true,
+    },
+    text: { type: String, required: true },
+    blockIndex: { type: Number, default: null },
+    mode: { type: String, enum: ["walkthrough", "doubt"], required: true },
     at: { type: Date, required: true },
   },
   subOpts,
@@ -265,19 +272,26 @@ progressEventSchema.index({ userId: 1, curriculumId: 1 });
 // Activity heatmap and streaks: one topic's events over time.
 progressEventSchema.index({ userId: 1, curriculumId: 1, at: 1 });
 
-const chatSchema = new Schema<ChatDoc>({
+const tutorSessionSchema = new Schema<TutorSessionDoc>({
   userId: { type: Schema.Types.ObjectId, required: true },
   curriculumId: { type: Schema.Types.ObjectId, required: true },
-  lessonRef: { type: String, default: null }, // context tag only (not identity)
-  title: { type: String, default: "New conversation" },
-  messages: { type: [chatMessageSchema], default: [] },
+  lessonRef: { type: String, default: null },
+  cursor: { type: Number, default: 0 },
+  status: { type: String, enum: ["active", "completed"], default: "active" },
+  messages: { type: [tutorMessageSchema], default: [] },
+  doubts: { type: [tutorMessageSchema], default: [] },
+  doubtsAt: { type: Date, default: null },
+  recap: { type: String, default: null },
+  completedAt: { type: Date, default: null },
   createdAt: { type: Date, required: true },
   updatedAt: { type: Date, required: true },
 });
-// A topic can have many conversations now — list them newest-first.
-// NOTE: the old UNIQUE (userId, curriculumId, lessonRef) index must be dropped
-// from any existing DB (Mongoose won't drop it). See scripts/drop-chat-unique.js.
-chatSchema.index({ userId: 1, curriculumId: 1, updatedAt: -1 });
+// One session per lesson, and one doubt thread per topic (lessonRef null).
+tutorSessionSchema.index({ userId: 1, curriculumId: 1, lessonRef: 1 }, { unique: true });
+// Earlier lessons' recaps for the next lesson's tutor.
+tutorSessionSchema.index({ userId: 1, curriculumId: 1, completedAt: -1 });
+// The doubt threads listed on /doubt, most recent first.
+tutorSessionSchema.index({ userId: 1, curriculumId: 1, doubtsAt: -1 });
 
 const blockVariantSchema = new Schema<BlockVariantDoc>({
   userId: { type: Schema.Types.ObjectId, required: true },
@@ -421,7 +435,11 @@ const ProgressEvent = model<ProgressEventDoc>(
   progressEventSchema,
   "progressEvents",
 );
-const Chat = model<ChatDoc>("Chat", chatSchema, "chats");
+const TutorSession = model<TutorSessionDoc>(
+  "TutorSession",
+  tutorSessionSchema,
+  "tutorSessions",
+);
 const BlockVariant = model<BlockVariantDoc>(
   "BlockVariant",
   blockVariantSchema,
@@ -449,7 +467,7 @@ export const assessmentsCollection = () => ready(Assessment);
 export const curriculaCollection = () => ready(Curriculum);
 export const lessonsCollection = () => ready(Lesson);
 export const progressEventsCollection = () => ready(ProgressEvent);
-export const chatsCollection = () => ready(Chat);
+export const tutorSessionsCollection = () => ready(TutorSession);
 export const blockVariantsCollection = () => ready(BlockVariant);
 export const flashcardDecksCollection = () => ready(FlashcardDeck);
 export const flashcardsCollection = () => ready(Flashcard);

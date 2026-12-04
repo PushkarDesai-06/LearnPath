@@ -399,7 +399,6 @@ export function LessonList({
         lesson={activeLesson}
         open={peekOpen && activeLesson !== null}
         mobile={mobile}
-        curriculumId={curriculumId}
         timeZone={timeZone}
         entries={activeLesson ? entriesFor(activeLesson, false) : []}
         onClose={closePeek}

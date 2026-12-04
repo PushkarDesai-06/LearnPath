@@ -476,3 +476,42 @@
     transform: translateX(100%);
   }
 }
+
+/* --------------------------------------------------------------------------
+   Lesson tutor. The block the walkthrough is on gets a quiet frame drawn with
+   an outline, so marking it never shifts the lesson's layout. The countdown
+   bar empties over the pause before the next block.
+   -------------------------------------------------------------------------- */
+[data-block-index] {
+  border-radius: var(--radius-xl);
+  outline: 1px solid transparent;
+  outline-offset: 10px;
+  transition: outline-color var(--dur-slow) var(--ease-out);
+}
+[data-tutor-active] {
+  outline-color: var(--border-strong);
+}
+
+@keyframes lp-countdown {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+.lp-countdown {
+  transform-origin: left;
+  animation-name: lp-countdown;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-block-index] {
+    transition: none;
+  }
+  .lp-countdown {
+    animation: none;
+    transform: scaleX(0.5);
+  }
+}

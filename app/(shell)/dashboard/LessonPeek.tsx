@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { MessageSquare, X } from "lucide-react";
+import { GraduationCap, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Sheet,
@@ -19,7 +19,6 @@ interface LessonPeekProps {
   lesson: ListLesson | null;
   open: boolean;
   mobile: boolean;
-  curriculumId: string;
   timeZone: string;
   entries: RowMenuEntry[];
   onClose: () => void;
@@ -27,10 +26,9 @@ interface LessonPeekProps {
 
 function PeekBody({
   lesson,
-  curriculumId,
   timeZone,
   entries,
-}: Pick<LessonPeekProps, "curriculumId" | "timeZone" | "entries"> & {
+}: Pick<LessonPeekProps, "timeZone" | "entries"> & {
   lesson: ListLesson;
 }) {
   const percent = Math.round(lesson.masteryScore * 100);
@@ -103,9 +101,9 @@ function PeekBody({
           <Link href={`/learn/${lesson.id}`}>Open lesson</Link>
         </Button>
         <Button variant="secondary" size="sm" asChild>
-          <Link href={`/tutor?id=${curriculumId}&lesson=${encodeURIComponent(lesson.id)}`}>
-            <MessageSquare data-icon="inline-start" />
-            Ask tutor
+          <Link href={`/learn/${encodeURIComponent(lesson.id)}?tutor=1`}>
+            <GraduationCap data-icon="inline-start" />
+            Walk me through
           </Link>
         </Button>
         <MenuButton entries={entries} label="Lesson actions" />
@@ -118,7 +116,6 @@ export function LessonPeek({
   lesson,
   open,
   mobile,
-  curriculumId,
   timeZone,
   entries,
   onClose,
@@ -144,7 +141,6 @@ export function LessonPeek({
           {lesson && (
             <PeekBody
               lesson={lesson}
-              curriculumId={curriculumId}
               timeZone={timeZone}
               entries={entries}
             />
@@ -177,7 +173,6 @@ export function LessonPeek({
         <div className="pr-8">
           <PeekBody
             lesson={lesson}
-            curriculumId={curriculumId}
             timeZone={timeZone}
             entries={entries}
           />

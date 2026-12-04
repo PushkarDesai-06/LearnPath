@@ -44,4 +44,8 @@ export const env = {
   get geminiModel() {
     return optional("GEMINI_MODEL", "gemini-2.5-flash");
   },
+  /** The tutor talks with the learner live, so it can use a faster model than lesson writing. */
+  get tutorModel() {
+    return optional("TUTOR_MODEL", env.geminiModel);
+  },
 };

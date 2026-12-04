@@ -5,12 +5,12 @@ import { cn } from "@/lib/utils";
 import { prefersReducedMotion, useInView } from "./useInView";
 
 const THREAD = [
-  { from: "learner", text: "Just tell me why my group-by returns NaN." },
+  { from: "learner", text: "Wait, why does my group-by return NaN here?" },
   {
     from: "tutor",
-    text: "Close. What does that column's dtype say, and what does sum() do with a value it can't add?",
+    text: "That column is stored as text, so sum() has nothing to add. Look at the dtype line above. Ready to move on?",
   },
-  { from: "learner", text: "Oh. It's an object column, not a float." },
+  { from: "learner", text: "Got it, yes." },
 ] as const;
 
 const TOTAL = THREAD.reduce((sum, message) => sum + message.text.length, 0);

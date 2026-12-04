@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { Layers, MessageSquare, Route } from "lucide-react";
+import { Layers, MessageCircleQuestionMark, Route } from "lucide-react";
 import { getDashboard } from "@/lib/data/progress";
 import { getShellData } from "@/lib/data/shell";
 import { readTimeZone } from "@/lib/server/timezone";
@@ -81,9 +81,9 @@ export async function DashboardContent({
           <>
             <ViewOptions />
             <Button variant="secondary" size="sm" asChild>
-              <Link href={`/tutor?id=${data.curriculumId}`}>
-                <MessageSquare data-icon="inline-start" />
-                <span className="max-sm:sr-only">Tutor</span>
+              <Link href={`/doubt?id=${data.curriculumId}`}>
+                <MessageCircleQuestionMark data-icon="inline-start" />
+                <span className="max-sm:sr-only">Doubts</span>
               </Link>
             </Button>
             <Button variant="secondary" size="sm" asChild>

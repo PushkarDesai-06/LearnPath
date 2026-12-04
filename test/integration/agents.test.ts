@@ -7,9 +7,10 @@
  * schema-valid object from the live provider, not to pin exact wording (which
  * would flake). They self-skip when GEMINI_API_KEY is absent.
  *
- * NOTE: the Socratic tutor agent is intentionally NOT covered here — it depends
- * on DB-seeded topic material (lib/ai/tools/topicLookup), so it can't run
- * without a populated Mongo. Cover it in an e2e/route test with a seeded DB.
+ * NOTE: the tutor agent is intentionally NOT covered here: it streams prose
+ * rather than returning a schema, and its prompts are built from a seeded lesson
+ * and session (lib/server/lessonTutor). Cover it in an e2e/route test with a
+ * seeded DB.
  *
  * Kept in ONE file so the agent calls run sequentially (Vitest parallelizes
  * across files, not within one) — avoids bursts against the provider.

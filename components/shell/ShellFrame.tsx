@@ -16,6 +16,7 @@ import { FocusModeProvider, useFocusMode } from "@/components/shell/FocusMode";
 import { ShellDataProvider } from "@/components/shell/ShellDataContext";
 import { ShortcutsProvider } from "@/components/shell/ShortcutsProvider";
 import { TimeZoneCookie } from "@/components/shell/TimeZoneCookie";
+import { TutorDockProvider } from "@/components/shell/TutorDock";
 import {
   clampSidebarWidth,
   COOKIE_MAX_AGE,
@@ -126,12 +127,14 @@ export function ShellFrame({
           }
         >
           <ShellDataProvider>
-            <ShellShortcuts />
-            <Suspense fallback={null}>
-              <ShortcutsProvider />
-            </Suspense>
-            <TimeZoneCookie />
-            {children}
+            <TutorDockProvider>
+              <ShellShortcuts />
+              <Suspense fallback={null}>
+                <ShortcutsProvider />
+              </Suspense>
+              <TimeZoneCookie />
+              {children}
+            </TutorDockProvider>
           </ShellDataProvider>
         </SidebarProvider>
       </SidebarWidthContext.Provider>
