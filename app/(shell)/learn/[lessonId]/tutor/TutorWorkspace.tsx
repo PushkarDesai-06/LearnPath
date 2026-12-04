@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode, type Ref } from "react";
 import { ChevronUp, GraduationCap, MessageCircleQuestionMark } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -28,6 +28,7 @@ function TutorPill() {
   return (
     <button
       type="button"
+      data-tutor-pill
       onClick={() => tutor.setSheetExpanded(true)}
       aria-label="Open tutor"
       className="animate-in fade-in-0 slide-in-from-bottom-2 fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 z-40 flex w-[min(28rem,calc(100%-2rem))] -translate-x-1/2 items-center gap-3 rounded-full border border-border-strong bg-background/95 py-2 pr-3 pl-2 text-left shadow-lg backdrop-blur-md duration-(--dur-base)"
@@ -49,13 +50,15 @@ function TutorPill() {
 }
 
 /** The phone's expanded tutor: a sheet over the bottom of the lesson, which stays usable above it. */
-function TutorSheet() {
+function TutorSheet({ ref }: { ref: Ref<HTMLDivElement> }) {
   const tutor = useLessonTutor();
   return (
     <div
+      ref={ref}
       role="dialog"
       aria-label="Tutor"
-      className="animate-in slide-in-from-bottom fixed inset-x-0 bottom-0 z-40 flex h-[72svh] flex-col overflow-hidden rounded-t-2xl border-t border-border-strong bg-background shadow-[0_-12px_32px_-12px_rgb(0_0_0/0.25)] duration-(--dur-slow)"
+      tabIndex={-1}
+      className="outline-none animate-in slide-in-from-bottom fixed inset-x-0 bottom-0 z-40 flex h-[72svh] flex-col overflow-hidden rounded-t-2xl border-t border-border-strong bg-background shadow-[0_-12px_32px_-12px_rgb(0_0_0/0.25)] duration-(--dur-slow)"
     >
       <button
         type="button"
@@ -80,6 +83,23 @@ function TutorSheet() {
 export function TutorWorkspace({ children }: { children: ReactNode }) {
   const tutor = useLessonTutor();
   const wide = useWideLayout();
+  const sheetRef = useRef<HTMLDivElement>(null);
+  const sheetShowing = tutor.open && !wide && tutor.sheetExpanded;
+
+  // The sheet is non-modal, so focus isn't trapped: it moves in on open and,
+  // if it was inside when the sheet went away, back to the pill or an opener.
+  useEffect(() => {
+    if (!sheetShowing) return;
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    sheetRef.current?.focus({ preventScroll: true });
+    return () => {
+      const focusLost = !document.activeElement || document.activeElement === document.body;
+      if (!focusLost) return;
+      const pill = document.querySelector<HTMLElement>("[data-tutor-pill]");
+      const headerOpener = document.querySelector<HTMLElement>("[data-tutor-opener]");
+      (pill ?? (opener?.isConnected ? opener : headerOpener))?.focus({ preventScroll: true });
+    };
+  }, [sheetShowing]);
 
   return (
     <div className="flex min-w-0 flex-1">
@@ -92,7 +112,9 @@ export function TutorWorkspace({ children }: { children: ReactNode }) {
           <TutorPanel />
         </aside>
       )}
-      {tutor.open && !wide && (tutor.sheetExpanded ? <TutorSheet /> : <TutorPill />)}
+      {tutor.open &&
+        !wide &&
+        (tutor.sheetExpanded ? <TutorSheet ref={sheetRef} /> : <TutorPill />)}
     </div>
   );
 }
@@ -112,6 +134,7 @@ export function TutorHeaderButtons() {
               variant="ghost"
               size="icon"
               aria-label="Walk me through this lesson"
+              data-tutor-opener
               aria-pressed={tutor.open && tutor.mode === "walkthrough"}
               onClick={() => tutor.openTutor("walkthrough")}
             >

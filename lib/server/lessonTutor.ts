@@ -89,6 +89,13 @@ function blockAt(lesson: LessonDoc, index: number | null): LessonBlock {
   return block;
 }
 
+/**
+ * The walkthrough sees nothing ahead of the learner, and that includes its own
+ * earlier explanations of later blocks when the learner jumps back.
+ */
+const reachedBy = (turn: TutorMessage, index: number) =>
+  turn.blockIndex === null || turn.blockIndex === undefined || turn.blockIndex <= index;
+
 async function walkthroughTurn(
   ctx: TurnContext,
   index: number,
@@ -105,7 +112,9 @@ async function walkthroughTurn(
       objectives: located.lesson.objectives,
       learner,
       recaps,
-      history: threadTurns(session, thread).slice(-TUTOR_HISTORY_WINDOW),
+      history: threadTurns(session, thread)
+        .filter((turn) => thread === "doubt" || reachedBy(turn, index))
+        .slice(-TUTOR_HISTORY_WINDOW),
     },
     blocks: lesson.blocks,
     index,
@@ -127,14 +136,14 @@ function answeredQuestions(ctx: TurnContext): Set<string> {
 
 function reply(
   ctx: TurnContext,
-  chunks: () => AsyncIterable<string>,
+  chunks: (stop: AbortSignal) => AsyncIterable<string>,
   learnerTurn: TutorMessage | null,
   tutorKind: TutorMessage["kind"],
   blockIndex: number | null,
   thread: TutorThread = "walkthrough",
 ): Promise<Response> {
   return streamTextResponse(chunks, (text) =>
-    appendTutorTurns(ctx.session._id, thread, [
+    appendTutorTurns(ctx.session, thread, [
       ...(learnerTurn ? [learnerTurn] : []),
       tutorTurn("tutor", tutorKind, text, blockIndex, thread),
     ]),
@@ -149,7 +158,7 @@ async function step(ctx: TurnContext, index: number): Promise<Response> {
   const kind = stepFor(block);
   if (kind === "practice") return reply(ctx, () => fixedText(practiceIntro(block)), null, "practice", index);
   const turn = await walkthroughTurn(ctx, index);
-  return reply(ctx, () => streamAgentText(tutorAgent, explainPrompt(turn)), null, kind, index);
+  return reply(ctx, (stop) => streamAgentText(tutorAgent, explainPrompt(turn), stop), null, kind, index);
 }
 
 async function practiceResult(
@@ -170,7 +179,7 @@ async function practiceResult(
   const turn = await walkthroughTurn(ctx, event.blockIndex);
   return reply(
     ctx,
-    () => streamAgentText(tutorAgent, feedbackPrompt(turn, answer, feedback)),
+    (stop) => streamAgentText(tutorAgent, feedbackPrompt(turn, answer, feedback), stop),
     tutorTurn("learner", "answer", answer, event.blockIndex),
     "feedback",
     event.blockIndex,
@@ -188,7 +197,7 @@ async function doubt(
     const turn = await walkthroughTurn(ctx, index);
     return reply(
       ctx,
-      () => streamAgentText(tutorAgent, walkthroughDoubtPrompt(turn, event.message)),
+      (stop) => streamAgentText(tutorAgent, walkthroughDoubtPrompt(turn, event.message), stop),
       learnerTurn,
       "reply",
       index,
@@ -205,7 +214,7 @@ async function doubt(
     focus,
     event.message,
   );
-  return reply(ctx, () => streamAgentText(tutorAgent, prompt), learnerTurn, "reply", focus, "doubt");
+  return reply(ctx, (stop) => streamAgentText(tutorAgent, prompt, stop), learnerTurn, "reply", focus, "doubt");
 }
 
 async function finish(ctx: TurnContext): Promise<Response> {
@@ -235,7 +244,7 @@ async function finish(ctx: TurnContext): Promise<Response> {
   const turn = await walkthroughTurn(ctx, session.cursor);
   return reply(
     ctx,
-    () => streamAgentText(tutorAgent, wrapUpPrompt(turn.frame, lesson.blocks)),
+    (stop) => streamAgentText(tutorAgent, wrapUpPrompt(turn.frame, lesson.blocks), stop),
     null,
     "wrap",
     null,

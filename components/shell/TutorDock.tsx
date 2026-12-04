@@ -4,6 +4,7 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useState,
   useSyncExternalStore,
@@ -92,6 +93,27 @@ export function TutorDockProvider({ children }: { children: ReactNode }) {
   return <TutorDockContext.Provider value={value}>{children}</TutorDockContext.Provider>;
 }
 
+const OPEN_REQUEST_EVENT = "lp-tutor-open-request";
+
+/**
+ * Ask a lesson page that is already showing to open its tutor. Navigating to
+ * the same lesson remounts nothing, so its `?tutor=1` alone would be ignored.
+ */
+function requestTutorOpen(lessonId: string) {
+  window.dispatchEvent(new CustomEvent(OPEN_REQUEST_EVENT, { detail: lessonId }));
+}
+
+/** Calls `onRequest` whenever the sidebar asks this lesson's tutor to open. */
+export function useTutorOpenRequests(lessonId: string, onRequest: () => void) {
+  useEffect(() => {
+    const listener = (event: Event) => {
+      if ((event as CustomEvent<string>).detail === lessonId) onRequest();
+    };
+    window.addEventListener(OPEN_REQUEST_EVENT, listener);
+    return () => window.removeEventListener(OPEN_REQUEST_EVENT, listener);
+  }, [lessonId, onRequest]);
+}
+
 export function useTutorDock(): TutorDockValue {
   const value = useContext(TutorDockContext);
   if (!value) throw new Error("useTutorDock must be used inside TutorDockProvider");
@@ -115,6 +137,7 @@ export function SidebarTutorRow() {
           label={`Tutor · ${docked.title}`}
           tooltip={{ detail: "Paused. Open to carry on." }}
           trailing={<span className="text-[11px] text-faint">Paused</span>}
+          linkProps={onItsLesson ? { onClick: () => requestTutorOpen(docked.lessonId) } : undefined}
           menu={
             <button
               type="button"

@@ -94,6 +94,15 @@ describe("context horizon", () => {
     expect(currentBlock(blocks, 1)).toContain(" 2| print(x)");
   });
 
+  it("keeps code indentation, which decides what the code does", () => {
+    const nested: TutorBlock[] = [
+      { kind: "code", language: "py", code: "if ready:\n    start()\nlog()" },
+    ];
+    for (const context of [currentBlock(nested, 0), wholeLesson(nested, new Set())]) {
+      expect(context).toContain(" 2|     start()\n 3| log()");
+    }
+  });
+
   it("never puts a later block in a walkthrough prompt", () => {
     const turn = { frame, blocks, index: 1 };
     for (const prompt of [

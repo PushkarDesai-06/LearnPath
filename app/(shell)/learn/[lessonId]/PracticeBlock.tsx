@@ -97,7 +97,8 @@ export function PracticeBlock({
   const [answer, setAnswer] = useState("");
   const [grading, setGrading] = useState(false);
   const [result, setResult] = useState<Attempt | null>(null);
-  const [saveFailed, setSaveFailed] = useState(false);
+  /** The counted answer whose save failed, kept through "Try again" so it can still be retried. */
+  const [unsaved, setUnsaved] = useState<string | null>(null);
   /** Set once the mastery-moving attempt has been made; reset does not clear it. */
   const [spent, setSpent] = useState(block.attempted ?? false);
   const guide = useOptionalLessonTutor()?.practiceGuide(block.questionId) ?? null;
@@ -146,10 +147,10 @@ export function PracticeBlock({
       // already here.
       if (counted) {
         setSpent(true);
-        setSaveFailed(false);
+        setUnsaved(null);
         record(value, true)
           .then((saved) => setResult((prev) => prev ? { ...prev, counted: saved.counted } : prev))
-          .catch(() => setSaveFailed(true));
+          .catch(() => setUnsaved(value));
       }
       return;
     }
@@ -172,15 +173,16 @@ export function PracticeBlock({
   }
 
   function retrySave() {
-    setSaveFailed(false);
-    record(answer.trim(), true).catch(() => setSaveFailed(true));
+    if (unsaved === null) return;
+    const value = unsaved;
+    setUnsaved(null);
+    record(value, true).catch(() => setUnsaved(value));
   }
 
   /** Clear the attempt and take the question again. `spent` deliberately survives. */
   function reset() {
     setAnswer("");
     setResult(null);
-    setSaveFailed(false);
   }
 
   const verdict = result?.correct ? "Correct" : "Not quite";
@@ -289,19 +291,6 @@ export function PracticeBlock({
                 </div>
               )}
             </div>
-            {saveFailed && (
-              <p className="text-muted-foreground flex items-center gap-2 text-xs">
-                Couldn&apos;t save this to your progress.
-                <button
-                  type="button"
-                  onClick={retrySave}
-                  className="text-foreground inline-flex items-center gap-1 underline underline-offset-2"
-                >
-                  <RotateCw className="size-3" />
-                  Retry
-                </button>
-              </p>
-            )}
             <div className="flex flex-wrap items-center gap-3">
               <Button size="sm" variant="secondary" onClick={reset}>
                 <RotateCcw data-icon="inline-start" />
@@ -314,6 +303,19 @@ export function PracticeBlock({
               )}
             </div>
           </div>
+        )}
+        {unsaved !== null && (
+          <p className="text-muted-foreground flex items-center gap-2 text-xs">
+            Couldn&apos;t save your first answer to your progress.
+            <button
+              type="button"
+              onClick={retrySave}
+              className="text-foreground inline-flex items-center gap-1 underline underline-offset-2"
+            >
+              <RotateCw className="size-3" />
+              Retry
+            </button>
+          </p>
         )}
       </div>
     </section>

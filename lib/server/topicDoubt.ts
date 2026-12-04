@@ -50,8 +50,8 @@ export async function askTopicDoubt(
     history: threadTurns(session, "doubt").slice(-TUTOR_HISTORY_WINDOW),
     doubt: message,
   });
-  return streamTextResponse(() => streamAgentText(tutorAgent, prompt), (text) =>
-    appendTutorTurns(session._id, "doubt", [
+  return streamTextResponse((stop) => streamAgentText(tutorAgent, prompt, stop), (text) =>
+    appendTutorTurns(session, "doubt", [
       tutorTurn("learner", "doubt", message, null, "doubt"),
       tutorTurn("tutor", "reply", text, null, "doubt"),
     ]),

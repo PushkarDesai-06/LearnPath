@@ -97,9 +97,16 @@ export function isGoAhead(text: string): boolean {
   return GO_AHEAD.test(text.trim());
 }
 
+/** Shorten to one line of prose. Only for summaries: it flattens code's indentation. */
 function clip(text: string, max: number): string {
   const flat = text.replace(/\s+/g, " ").trim();
   return flat.length > max ? `${flat.slice(0, max)}…` : flat;
+}
+
+/** Shorten without touching line breaks or indentation, which code needs to keep its meaning. */
+function truncate(text: string, max: number): string {
+  const trimmed = text.trim();
+  return trimmed.length > max ? `${trimmed.slice(0, max)}…` : trimmed;
 }
 
 function choiceList(choices: string[] | null | undefined): string {
@@ -175,7 +182,7 @@ export function coveredSoFar(blocks: TutorBlock[], cursor: number): string {
 export function currentBlock(blocks: TutorBlock[], index: number): string {
   const block = blocks[index];
   if (!block) return "(none)";
-  return `${heading(block, index)}\n${clip(blockBody(block), CURRENT_BLOCK_CHARS)}`;
+  return `${heading(block, index)}\n${truncate(blockBody(block), CURRENT_BLOCK_CHARS)}`;
 }
 
 /**
@@ -186,12 +193,12 @@ export function wholeLesson(blocks: TutorBlock[], answered: ReadonlySet<string>)
   return blocks
     .map((block, i) => {
       if (!isWalkable(block)) return "";
-      const body = clip(blockBody(block), WHOLE_LESSON_BLOCK_CHARS);
+      const body = truncate(blockBody(block), WHOLE_LESSON_BLOCK_CHARS);
       const key =
         block.kind === "practice" && block.questionId && answered.has(block.questionId)
-          ? `\n${clip(answerKey(block), WHOLE_LESSON_BLOCK_CHARS)}`
+          ? `\n${truncate(answerKey(block), WHOLE_LESSON_BLOCK_CHARS)}`
           : "";
-      return `${heading(block, i)} ${body}${key}`;
+      return `${heading(block, i)}\n${body}${key}`;
     })
     .filter(Boolean)
     .join("\n\n");

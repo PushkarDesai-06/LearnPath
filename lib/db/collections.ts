@@ -281,6 +281,7 @@ const tutorSessionSchema = new Schema<TutorSessionDoc>({
   messages: { type: [tutorMessageSchema], default: [] },
   doubts: { type: [tutorMessageSchema], default: [] },
   doubtsAt: { type: Date, default: null },
+  doubtsGeneration: { type: Number, default: 0 },
   recap: { type: String, default: null },
   completedAt: { type: Date, default: null },
   createdAt: { type: Date, required: true },

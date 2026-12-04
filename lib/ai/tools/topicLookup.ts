@@ -49,7 +49,8 @@ function outline(cur: CurriculumDoc, only?: ReadonlySet<string>): string {
     .filter((m) => m.lessons.length > 0)
     .map(
       (m) =>
-        `- Module "${m.title}": ${m.summary}\n` +
+        // A module summary names every lesson in it, so it would give away the unopened ones.
+        `- Module "${m.title}"${only ? "" : `: ${m.summary}`}\n` +
         m.lessons
           .map(
             (l) =>

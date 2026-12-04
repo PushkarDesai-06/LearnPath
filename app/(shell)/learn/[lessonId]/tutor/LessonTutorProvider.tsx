@@ -15,7 +15,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { ApiClientError } from "@/lib/client/api";
 import { streamText } from "@/lib/client/stream";
-import { useTutorDock } from "@/components/shell/TutorDock";
+import { useTutorDock, useTutorOpenRequests } from "@/components/shell/TutorDock";
 import {
   isGoAhead,
   nextWalkableIndex,
@@ -78,6 +78,9 @@ interface LessonTutorValue {
   /** The pause before the next block, while it runs. */
   countdown: { endsAt: number; ms: number } | null;
   autoAdvance: boolean;
+  /** The unsent message, kept here so it outlives the phone sheet and layout changes. */
+  draft: string;
+  setDraft: (draft: string) => void;
   openTutor: (mode?: TutorMode) => void;
   closeTutor: () => void;
   endSession: () => void;
@@ -146,6 +149,12 @@ const withIds = (messages: TutorMessageDTO[] | undefined): TutorChatMessage[] =>
 
 type ThreadUpdate = (list: TutorChatMessage[]) => TutorChatMessage[];
 
+/**
+ * How a tutor request ended. A superseded one was cancelled by a newer request
+ * or by closing the session, so whoever started it must leave the tutor alone.
+ */
+type Reply = { status: "done"; text: string } | { status: "failed" } | { status: "superseded" };
+
 function initialPhase(session: LessonTutorDTO | null): TutorPhase {
   if (session?.status === "completed") return "done";
   return "intro";
@@ -184,15 +193,18 @@ export function LessonTutorProvider({
   const [countdown, setCountdown] = useState<{ endsAt: number; ms: number } | null>(null);
   const autoAdvance = useSyncExternalStore(subscribeAutoAdvance, readAutoAdvance, () => true);
   const [started, setStarted] = useState(() => !!session?.messages.length);
+  const [draft, setDraft] = useState("");
 
   /** Wrong answers given per question in this sitting, for hint-then-explain. */
   const misses = useRef(new Map<string, number>());
   /** What to go back to after a mid-walkthrough doubt is answered. */
   const beforeDoubt = useRef<TutorPhase>("paused");
   const inFlight = useRef<AbortController | null>(null);
-  const live = useRef({ phase, cursor, mode });
+  /** A block the walkthrough moved to but couldn't explain, so Continue retries it. */
+  const unexplained = useRef<number | null>(null);
+  const live = useRef({ phase, cursor, mode, open });
   useEffect(() => {
-    live.current = { phase, cursor, mode };
+    live.current = { phase, cursor, mode, open };
   });
 
   useEffect(() => {
@@ -213,13 +225,13 @@ export function LessonTutorProvider({
     [router],
   );
 
-  /** Send one event and stream the tutor's reply into the transcript. Null on failure. */
+  /** Send one event and stream the tutor's reply into the transcript. */
   const send = useCallback(
     async (
       event: TutorEvent,
       tutorTurn: Pick<TutorMessageDTO, "kind" | "blockIndex" | "mode">,
       learnerTurn?: Pick<TutorMessageDTO, "kind" | "text" | "blockIndex" | "mode">,
-    ): Promise<string | null> => {
+    ): Promise<Reply> => {
       inFlight.current?.abort();
       const controller = new AbortController();
       inFlight.current = controller;
@@ -244,11 +256,12 @@ export function LessonTutorProvider({
         setMessages((list) =>
           list.map((m) => (m.id === tutorId ? { ...m, text: text.trim(), streaming: false } : m)),
         );
-        return text;
+        return { status: "done", text };
       } catch (error) {
         setMessages((list) => list.filter((m) => m.id !== tutorId && m.id !== learnerId));
-        if (!controller.signal.aborted) reportError(error);
-        return null;
+        if (controller.signal.aborted) return { status: "superseded" };
+        reportError(error);
+        return { status: "failed" };
       } finally {
         if (inFlight.current === controller) inFlight.current = null;
       }
@@ -256,26 +269,31 @@ export function LessonTutorProvider({
     [lessonId, reportError, updateThread],
   );
 
-  const beginCountdown = useCallback(
-    (text: string) => {
-      if (autoAdvance) {
-        const ms = readingDelayMs(text);
-        setCountdown({ endsAt: Date.now() + ms, ms });
-        setPhase("countdown");
-      } else {
-        setCountdown(null);
-        setPhase("paused");
-      }
-    },
-    [autoAdvance],
-  );
+  /** Read the preference now, not when the reply started: the learner may have changed it meanwhile. */
+  const beginCountdown = useCallback((text: string) => {
+    const { mode: showing, open: visible } = live.current;
+    if (readAutoAdvance() && showing === "walkthrough" && visible) {
+      const ms = readingDelayMs(text);
+      setCountdown({ endsAt: Date.now() + ms, ms });
+      setPhase("countdown");
+    } else {
+      setCountdown(null);
+      setPhase("paused");
+    }
+  }, []);
 
   const finish = useCallback(async () => {
+    unexplained.current = null;
     setPhase("thinking");
     setCursor(blocks.length);
-    const text = await send({ type: "finish" }, { kind: "wrap", blockIndex: null, mode: "walkthrough" });
-    setPhase(text === null ? "paused" : "done");
-    if (text !== null) undock();
+    const reply = await send({ type: "finish" }, { kind: "wrap", blockIndex: null, mode: "walkthrough" });
+    if (reply.status === "superseded") return;
+    if (reply.status === "failed") {
+      setPhase("paused");
+      return;
+    }
+    setPhase("done");
+    undock();
   }, [blocks.length, send, undock]);
 
   const goTo = useCallback(
@@ -290,22 +308,25 @@ export function LessonTutorProvider({
       setStarted(true);
       scrollToBlock(index);
       const kind = stepFor(blocks[index]);
+      unexplained.current = index;
       setPhase("thinking");
-      const text = await send(
+      const reply = await send(
         { type: "step", blockIndex: index },
         { kind, blockIndex: index, mode: "walkthrough" },
       );
-      if (text === null) {
+      if (reply.status === "superseded") return;
+      if (reply.status === "failed") {
         setPhase("paused");
         return;
       }
+      unexplained.current = null;
       if (kind === "practice") {
         setPhase("practice");
         if (isMobile) setSheetExpanded(false);
       } else if (kind === "interactive") {
         setPhase("interactive");
       } else {
-        beginCountdown(text);
+        beginCountdown(reply.text);
       }
     },
     [beginCountdown, blocks, finish, isMobile, send],
@@ -323,7 +344,10 @@ export function LessonTutorProvider({
     [dock, goTo, lessonId, lessonTitle],
   );
 
-  const next = useCallback(() => void goTo(live.current.cursor + 1), [goTo]);
+  const next = useCallback(
+    () => void goTo(unexplained.current ?? live.current.cursor + 1),
+    [goTo],
+  );
 
   const pause = useCallback(() => {
     if (live.current.phase !== "countdown") return;
@@ -345,10 +369,10 @@ export function LessonTutorProvider({
 
   // The pause between blocks.
   useEffect(() => {
-    if (phase !== "countdown" || countdown === null) return;
+    if (phase !== "countdown" || countdown === null || mode !== "walkthrough") return;
     const timer = setTimeout(next, Math.max(0, countdown.endsAt - Date.now()));
     return () => clearTimeout(timer);
-  }, [countdown, next, phase]);
+  }, [countdown, mode, next, phase]);
 
   // A hidden tab or a closed panel shouldn't keep walking.
   useEffect(() => {
@@ -380,7 +404,8 @@ export function LessonTutorProvider({
         { kind: "reply", blockIndex: index, mode: "walkthrough" },
         { kind: "doubt", text, blockIndex: index, mode: "walkthrough" },
       );
-      setPhase(reply === null ? beforeDoubt.current : "confirm");
+      if (reply.status === "superseded") return;
+      setPhase(reply.status === "failed" ? beforeDoubt.current : "confirm");
     },
     [carryOn, send],
   );
@@ -390,11 +415,12 @@ export function LessonTutorProvider({
       const focus = visibleBlockIndex();
       const before = live.current.phase;
       setPhase("thinking");
-      await send(
+      const reply = await send(
         { type: "doubt", mode: "doubt", blockIndex: focus, message: text },
         { kind: "reply", blockIndex: focus, mode: "doubt" },
         { kind: "doubt", text, blockIndex: focus, mode: "doubt" },
       );
+      if (reply.status === "superseded") return;
       setPhase(before === "thinking" ? "paused" : before);
     },
     [send],
@@ -411,8 +437,13 @@ export function LessonTutorProvider({
     (text: string) => {
       const message = text.trim();
       if (!message || live.current.phase === "thinking") return;
-      if (live.current.mode === "walkthrough" && walking) void askInWalkthrough(message);
-      else void askInDoubtMode(message);
+      if (live.current.mode === "walkthrough" && walking) {
+        void askInWalkthrough(message);
+        return;
+      }
+      // Outside a running walkthrough every question is a doubt, so show the thread it lands in.
+      setModeState("doubt");
+      void askInDoubtMode(message);
     },
     [askInDoubtMode, askInWalkthrough, walking],
   );
@@ -434,6 +465,9 @@ export function LessonTutorProvider({
     [setMode],
   );
 
+  const reopenWalkthrough = useCallback(() => openTutor("walkthrough"), [openTutor]);
+  useTutorOpenRequests(lessonId, reopenWalkthrough);
+
   const closeTutor = useCallback(() => {
     pause();
     if (live.current.phase === "thinking") {
@@ -446,6 +480,7 @@ export function LessonTutorProvider({
 
   const endSession = useCallback(() => {
     inFlight.current?.abort();
+    unexplained.current = null;
     setCountdown(null);
     setPhase(initialPhase(null));
     setOpen(false);
@@ -474,8 +509,13 @@ export function LessonTutorProvider({
   }, [isMobile]);
 
   const stillAsking = useCallback((index: number) => {
-    const { cursor: current, phase: now, mode: showing } = live.current;
-    return showing === "walkthrough" && current === index && (now === "practice" || now === "thinking");
+    const { cursor: current, phase: now, mode: showing, open: visible } = live.current;
+    return (
+      visible &&
+      showing === "walkthrough" &&
+      current === index &&
+      (now === "practice" || now === "thinking")
+    );
   }, []);
 
   const reportPractice = useCallback(
@@ -484,20 +524,20 @@ export function LessonTutorProvider({
       const attempt = missedBefore + 1;
       if (!correct) misses.current.set(questionId, attempt);
       setPhase("thinking");
-      const text = await send(
+      const reply = await send(
         { type: "practice_result", blockIndex: index, answer, correct, attempt },
         { kind: "feedback", blockIndex: index, mode: "walkthrough" },
         { kind: "answer", text: shown, blockIndex: index, mode: "walkthrough" },
       );
-      if (text === null) {
+      if (reply.status !== "done") {
         // No hint arrived, so this miss shouldn't use up the learner's hint.
         misses.current.set(questionId, missedBefore);
-        if (stillAsking(index)) setPhase("practice");
+        if (reply.status === "failed" && stillAsking(index)) setPhase("practice");
         return;
       }
       if (!stillAsking(index)) return;
       const outcome = practiceFeedback(correct, attempt);
-      if (outcome === "correct") beginCountdown(text);
+      if (outcome === "correct") beginCountdown(reply.text);
       else if (outcome === "hint") setPhase("practice");
       else {
         beforeDoubt.current = "paused";
@@ -510,7 +550,7 @@ export function LessonTutorProvider({
 
   const practiceGuide = useCallback(
     (questionId: string | undefined): PracticeGuide | null => {
-      if (!questionId || mode !== "walkthrough") return null;
+      if (!questionId || !open || mode !== "walkthrough") return null;
       if (phase !== "practice" && phase !== "thinking") return null;
       if (blocks[cursor]?.questionId !== questionId) return null;
       const index = cursor;
@@ -523,7 +563,7 @@ export function LessonTutorProvider({
         },
       };
     },
-    [blocks, cursor, mode, phase, reportPractice, stillAsking],
+    [blocks, cursor, mode, open, phase, reportPractice, stillAsking],
   );
 
   const value = useMemo<LessonTutorValue>(
@@ -540,6 +580,8 @@ export function LessonTutorProvider({
       messages,
       countdown,
       autoAdvance,
+      draft,
+      setDraft,
       openTutor,
       closeTutor,
       endSession,
@@ -569,6 +611,8 @@ export function LessonTutorProvider({
       messages,
       countdown,
       autoAdvance,
+      draft,
+      setDraft,
       openTutor,
       closeTutor,
       endSession,

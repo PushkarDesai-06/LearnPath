@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import {
   ArrowRight,
   ChevronDown,
@@ -392,7 +392,7 @@ function PanelHeader({ onMinimize }: { onMinimize?: () => void }) {
 /** The tutor itself; the desktop column and the phone sheet both render this. */
 export function TutorPanel({ onMinimize }: { onMinimize?: () => void }) {
   const tutor = useLessonTutor();
-  const [draft, setDraft] = useState("");
+  const { draft, setDraft } = tutor;
   const walking =
     tutor.mode === "walkthrough" &&
     tutor.started &&

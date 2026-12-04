@@ -131,6 +131,8 @@ export function DoubtChat({
   }
 
   async function clear() {
+    if (busy) return;
+    setBusy(true);
     try {
       await api("/api/doubt", {
         method: "DELETE",
@@ -138,12 +140,13 @@ export function DoubtChat({
       });
       setTurns([]);
       toast.success("Doubts cleared");
-      router.replace(threadHref(curriculumId, lessonRef));
       router.refresh();
     } catch (error) {
       toast.error(
         error instanceof Error ? error.message : "Couldn't clear your doubts",
       );
+    } finally {
+      setBusy(false);
     }
   }
 

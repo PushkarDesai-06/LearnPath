@@ -355,6 +355,12 @@ export interface TutorSessionDoc {
   messages: TutorMessage[];
   doubts?: TutorMessage[];
   doubtsAt?: Date | null;
+  /**
+   * Bumped by every clear. A doubt reply saves only if the thread is still at
+   * the generation it started on, so a reply still streaming during a clear
+   * can't bring the cleared thread back. Missing on older docs, meaning 0.
+   */
+  doubtsGeneration?: number;
   recap?: string | null;
   completedAt?: Date | null;
   createdAt: Date;

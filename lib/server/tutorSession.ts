@@ -42,6 +42,7 @@ export async function openTutorSession(
               messages: [],
               doubts: [],
               doubtsAt: null,
+              doubtsGeneration: 0,
               recap: null,
               completedAt: null,
               createdAt: now,
@@ -61,15 +62,27 @@ export async function openTutorSession(
   return doc;
 }
 
+/** Older sessions have no generation yet, which counts as 0. */
+function atGeneration(generation: number) {
+  return generation === 0
+    ? { doubtsGeneration: { $in: [0, null] } }
+    : { doubtsGeneration: generation };
+}
+
+/**
+ * Save turns to one thread of the session as it was read. Doubt turns are
+ * dropped if the thread was cleared since then.
+ */
 export async function appendTutorTurns(
-  sessionId: ObjectId,
+  session: Pick<TutorSessionDoc, "_id" | "doubtsGeneration">,
   thread: TutorThread,
   turns: TutorMessage[],
 ): Promise<void> {
   const sessions = await tutorSessionsCollection();
   const now = new Date();
+  const notClearedSince = thread === "doubt" ? atGeneration(session.doubtsGeneration ?? 0) : {};
   await sessions.updateOne(
-    { _id: sessionId },
+    { _id: session._id, ...notClearedSince },
     {
       $push: { [THREAD_FIELD[thread]]: { $each: turns, $slice: -TUTOR_STORED_MESSAGES } },
       $set: thread === "doubt" ? { doubtsAt: now, updatedAt: now } : { updatedAt: now },
@@ -94,7 +107,10 @@ export async function clearDoubts(
   const sessions = await tutorSessionsCollection();
   await sessions.updateOne(
     { userId, curriculumId, lessonRef },
-    { $set: { doubts: [], doubtsAt: null, updatedAt: new Date() } },
+    {
+      $set: { doubts: [], doubtsAt: null, updatedAt: new Date() },
+      $inc: { doubtsGeneration: 1 },
+    },
   );
 }
 
