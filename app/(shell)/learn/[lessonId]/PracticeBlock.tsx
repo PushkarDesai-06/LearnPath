@@ -22,15 +22,26 @@ interface PracticeResult {
   explanation: string | null;
 }
 
+type HintStatus = "writing" | "arrived" | "failed";
+
 /**
  * A graded attempt, plus whether it was the one that counted. `concealed` is a
  * wrong answer the tutor is giving a hint for: the key and explanation stay
- * hidden so the retry is still worth something.
+ * hidden so the retry is still worth something. `hint` tracks that hint.
  */
-type Attempt = PracticeResult & { counted: boolean; concealed: boolean };
+type Attempt = PracticeResult & { counted: boolean; concealed: boolean; hint: HintStatus | null };
 
-/** A wrong answer the tutor is hinting at: no key, no explanation, just a retry. */
-function HintPending({ onRetry }: { onRetry: () => void }) {
+const HINT_NOTE: Record<HintStatus, string> = {
+  writing: "Your tutor is writing you a hint.",
+  arrived: "Your tutor has a hint. Have another go once you've read it.",
+  failed: "Your tutor's hint didn't come through. Have another go when you're ready.",
+};
+
+/**
+ * A wrong answer the tutor is hinting at: no key, no explanation, just a retry.
+ * The retry waits for the hint, since a second miss reveals the answer.
+ */
+function HintPending({ status, onRetry }: { status: HintStatus; onRetry: () => void }) {
   return (
     <div className="animate-in fade-in-0 slide-in-from-bottom-2 flex flex-col gap-3 text-sm duration-300 ease-out">
       <div className="bg-surface-2 border-border flex flex-col gap-1 rounded-lg border p-3">
@@ -38,10 +49,10 @@ function HintPending({ onRetry }: { onRetry: () => void }) {
           <CircleX aria-hidden className="size-4 shrink-0" />
           Not quite
         </p>
-        <p className="text-fg-2">Your tutor has a hint. Have another go once you&apos;ve read it.</p>
+        <p className="text-fg-2" aria-live="polite">{HINT_NOTE[status]}</p>
       </div>
       <div>
-        <Button size="sm" variant="secondary" onClick={onRetry}>
+        <Button size="sm" variant="secondary" onClick={onRetry} loading={status === "writing"}>
           <RotateCcw data-icon="inline-start" />
           Try again
         </Button>
@@ -113,6 +124,17 @@ export function PracticeBlock({
       },
     });
 
+  /** Follow the tutor's hint for a concealed answer, so the card never promises one that failed. */
+  function trackHint(reply: Promise<boolean> | null, concealed: boolean): HintStatus | null {
+    if (!reply || !concealed) return null;
+    void reply.then((arrived) =>
+      setResult((prev) =>
+        prev?.hint === "writing" ? { ...prev, hint: arrived ? "arrived" : "failed" } : prev,
+      ),
+    );
+    return "writing";
+  }
+
   function announce(correct: boolean, concealed: boolean) {
     if (correct) toast.success("Correct.");
     else if (!concealed) toast.warning("Not quite. Read the explanation.");
@@ -132,15 +154,15 @@ export function PracticeBlock({
         block.correctKey ?? undefined,
         block.choices ?? undefined,
       );
-      const tutorTookIt =
-        guide?.report(value, correct, block.choices?.[Number(value)] ?? value) ?? false;
-      const concealed = tutorTookIt && !correct && !!guide?.concealWrong;
+      const reply = guide?.report(value, correct, block.choices?.[Number(value)] ?? value) ?? null;
+      const concealed = reply !== null && !correct && !!guide?.concealWrong;
       setResult({
         correct,
         feedback: null,
         explanation: block.explanation ?? null,
         counted,
         concealed,
+        hint: trackHint(reply, concealed),
       });
       announce(correct, concealed);
       // A replay needs no round trip at all: nothing to record, and the key is
@@ -158,9 +180,9 @@ export function PracticeBlock({
     setGrading(true);
     try {
       const res = await record(value, counted);
-      const tutorTookIt = guide?.report(value, res.correct, value) ?? false;
-      const concealed = tutorTookIt && !res.correct && !!guide?.concealWrong;
-      setResult({ ...res, concealed });
+      const reply = guide?.report(value, res.correct, value) ?? null;
+      const concealed = reply !== null && !res.correct && !!guide?.concealWrong;
+      setResult({ ...res, concealed, hint: trackHint(reply, concealed) });
       if (counted) setSpent(true);
       announce(res.correct, concealed);
     } catch (err) {
@@ -272,8 +294,8 @@ export function PracticeBlock({
               )}
             </div>
           )
-        ) : result.concealed ? (
-          <HintPending onRetry={reset} />
+        ) : result.concealed && result.hint ? (
+          <HintPending status={result.hint} onRetry={reset} />
         ) : (
           <div className="animate-in fade-in-0 slide-in-from-bottom-2 flex flex-col gap-3 text-sm duration-300 ease-out">
             <div className="bg-surface-2 border-border flex flex-col gap-2 rounded-lg border p-3">

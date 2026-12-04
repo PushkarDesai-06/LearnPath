@@ -104,10 +104,11 @@ export interface PracticeGuide {
   concealWrong: boolean;
   /**
    * `answer` is what's graded (an MCQ's choice index); `shown` is what the
-   * learner sees. False when the walkthrough has moved past this question, so
+   * learner sees. Null when the walkthrough has moved past this question, so
    * the tutor won't respond and the page should show the result itself.
+   * Otherwise it settles once the tutor's reply has arrived (true) or failed (false).
    */
-  report: (answer: string, correct: boolean, shown: string) => boolean;
+  report: (answer: string, correct: boolean, shown: string) => Promise<boolean> | null;
 }
 
 const LessonTutorContext = createContext<LessonTutorValue | null>(null);
@@ -271,8 +272,9 @@ export function LessonTutorProvider({
 
   /** Read the preference now, not when the reply started: the learner may have changed it meanwhile. */
   const beginCountdown = useCallback((text: string) => {
-    const { mode: showing, open: visible } = live.current;
-    if (readAutoAdvance() && showing === "walkthrough" && visible) {
+    const { mode: showing, open } = live.current;
+    const watched = open && document.visibilityState === "visible";
+    if (readAutoAdvance() && showing === "walkthrough" && watched) {
       const ms = readingDelayMs(text);
       setCountdown({ endsAt: Date.now() + ms, ms });
       setPhase("countdown");
@@ -386,7 +388,11 @@ export function LessonTutorProvider({
   const askInWalkthrough = useCallback(
     async (text: string) => {
       const current = live.current.phase;
-      const waitingToMove = current === "countdown" || current === "paused" || current === "confirm";
+      const waitingToMove =
+        current === "countdown" ||
+        current === "paused" ||
+        current === "confirm" ||
+        current === "interactive";
       if (waitingToMove && isGoAhead(text)) {
         setWalkMessages((list) => [
           ...list,
@@ -519,7 +525,13 @@ export function LessonTutorProvider({
   }, []);
 
   const reportPractice = useCallback(
-    async (index: number, questionId: string, answer: string, correct: boolean, shown: string) => {
+    async (
+      index: number,
+      questionId: string,
+      answer: string,
+      correct: boolean,
+      shown: string,
+    ): Promise<boolean> => {
       const missedBefore = misses.current.get(questionId) ?? 0;
       const attempt = missedBefore + 1;
       if (!correct) misses.current.set(questionId, attempt);
@@ -533,9 +545,9 @@ export function LessonTutorProvider({
         // No hint arrived, so this miss shouldn't use up the learner's hint.
         misses.current.set(questionId, missedBefore);
         if (reply.status === "failed" && stillAsking(index)) setPhase("practice");
-        return;
+        return false;
       }
-      if (!stillAsking(index)) return;
+      if (!stillAsking(index)) return true;
       const outcome = practiceFeedback(correct, attempt);
       if (outcome === "correct") beginCountdown(reply.text);
       else if (outcome === "hint") setPhase("practice");
@@ -544,6 +556,7 @@ export function LessonTutorProvider({
         setPhase("confirm");
       }
       if (isMobile && outcome !== "hint") setSheetExpanded(true);
+      return true;
     },
     [beginCountdown, isMobile, send, stillAsking],
   );
@@ -557,9 +570,8 @@ export function LessonTutorProvider({
       return {
         concealWrong: (misses.current.get(questionId) ?? 0) < PRACTICE_HINTS,
         report: (answer, correct, shown) => {
-          if (!stillAsking(index)) return false;
-          void reportPractice(index, questionId, answer, correct, shown);
-          return true;
+          if (!stillAsking(index)) return null;
+          return reportPractice(index, questionId, answer, correct, shown);
         },
       };
     },

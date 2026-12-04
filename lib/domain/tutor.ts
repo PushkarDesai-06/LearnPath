@@ -90,7 +90,7 @@ export function readingDelayMs(text: string): number {
 }
 
 const GO_AHEAD =
-  /^(y(es|ep|eah|up)?|ok(ay)?|k|sure|ready|continue|next|go( on| ahead)?|move on|let'?s go|got it|makes sense|understood|i'?m ready|yes,? (continue|next|go on))[\s.!]*$/i;
+  /^(y(es|ep|eah|up)?|ok(ay)?|k|sure|ready|continue|next|go( on| ahead)?|move on|let'?s go|got it|(all )?done|finished|makes sense|understood|i'?m ready|yes,? (continue|next|go on))[\s.!]*$/i;
 
 /** A short "yes, carry on" that doesn't need the model. */
 export function isGoAhead(text: string): boolean {

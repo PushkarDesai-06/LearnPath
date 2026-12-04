@@ -71,7 +71,7 @@ describe("pacing", () => {
     expect(huge).toBe(readingDelayMs("word ".repeat(10_000)));
   });
 
-  it.each(["yes", "Yes.", "ok", "next", "go on", "got it!", "I'm ready"])(
+  it.each(["yes", "Yes.", "ok", "next", "go on", "got it!", "I'm ready", "done", "All done."])(
     "treats %s as carry on",
     (text) => expect(isGoAhead(text)).toBe(true),
   );
