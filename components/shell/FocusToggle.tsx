@@ -1,6 +1,6 @@
 "use client";
 
-import { Maximize2, Minimize2 } from "lucide-react";
+import { Maximize2, Minimize2 } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import {
   Tooltip,

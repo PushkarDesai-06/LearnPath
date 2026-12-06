@@ -6,12 +6,18 @@ import { ProductFrame } from "./ProductFrame";
 export function Hero() {
   return (
     <section className="relative overflow-hidden pt-28 sm:pt-36">
-      <div aria-hidden className="lp-hero-glow absolute inset-x-0 top-0 h-[560px]" />
-      <div aria-hidden className="lp-hero-grid absolute inset-x-0 top-0 h-[560px]" />
+      <div
+        aria-hidden
+        className="lp-hero-glow absolute inset-x-0 top-0 h-[560px]"
+      />
+      <div
+        aria-hidden
+        className="lp-hero-grid absolute inset-x-0 top-0 h-[560px]"
+      />
 
       <div className="relative mx-auto flex w-full max-w-6xl flex-col items-center px-4 text-center">
         <h1
-          className="lp-rise h-display max-w-3xl text-[2.5rem] sm:text-6xl"
+          className="lp-rise h-display lp-gradient-text max-w-3xl text-[2.5rem] sm:text-6xl"
           style={{ "--i": 0 } as React.CSSProperties}
         >
           Learn anything, in the right order.
@@ -38,7 +44,11 @@ export function Hero() {
           </Button>
         </div>
 
-        <div className="mt-14 w-full sm:mt-20">
+        <div className="relative mt-14 w-full sm:mt-20">
+          <div
+            aria-hidden
+            className="lp-horizon absolute inset-x-[8%] -top-16 h-48"
+          />
           <ProductFrame />
         </div>
       </div>

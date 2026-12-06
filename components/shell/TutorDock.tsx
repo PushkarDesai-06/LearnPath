@@ -11,7 +11,7 @@ import {
   type ReactNode,
 } from "react";
 import { usePathname } from "next/navigation";
-import { GraduationCap, X } from "lucide-react";
+import { GraduationCap, X } from "@/components/icons";
 import { SidebarLinkRow } from "@/components/shell/SidebarRow";
 
 const STORAGE_KEY = "lp-tutor-dock";

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { GraduationCap, X } from "lucide-react";
+import { GraduationCap, X } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import {
   Sheet,

@@ -1,6 +1,6 @@
 "use client";
 
-import { CircleHelp, Keyboard, MessageCircle, Sparkles } from "lucide-react";
+import { CircleHelp, Keyboard, MessageCircle, Sparkles } from "@/components/icons";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { BookOpen, MoreHorizontal, Trash2 } from "lucide-react";
+import { BookOpen, MoreHorizontal, Trash2 } from "@/components/icons";
 import { toast } from "sonner";
 import { api, ApiClientError } from "@/lib/client/api";
 import { streamText } from "@/lib/client/stream";

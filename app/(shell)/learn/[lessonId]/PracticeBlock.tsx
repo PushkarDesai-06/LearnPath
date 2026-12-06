@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Check, CircleCheck, CircleX, PencilLine, RotateCw, RotateCcw, X } from "lucide-react";
+import { Check, CircleCheck, CircleX, PencilLine, RotateCw, RotateCcw, X } from "@/components/icons";
 import { toast } from "sonner";
 import { api } from "@/lib/client/api";
 import { Button } from "@/components/ui/button";

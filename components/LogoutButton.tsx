@@ -1,7 +1,7 @@
 "use client";
 
 import { useTransition } from "react";
-import { LogOut } from "lucide-react";
+import { LogOut } from "@/components/icons";
 import { toast } from "sonner";
 import { logoutAction } from "@/lib/auth/actions";
 import { Button } from "@/components/ui/button";

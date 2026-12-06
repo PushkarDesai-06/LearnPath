@@ -56,7 +56,7 @@ export function PathDemo() {
                 else rows.current.delete(id);
               }}
               className={cn(
-                "bg-surface-1 flex h-9 items-center gap-2.5 px-3 text-[13px] transition-colors duration-(--dur-slow) first:rounded-t-lg last:rounded-b-lg",
+                "bg-surface-1 flex h-8 items-center gap-2.5 px-3 text-[13px] transition-colors duration-(--dur-slow) first:rounded-t-lg last:rounded-b-lg",
                 isSlipped && "bg-active",
               )}
             >
@@ -80,12 +80,7 @@ export function PathDemo() {
           );
         })}
       </ul>
-      <div className="flex items-center justify-between gap-3">
-        <p className="text-muted-foreground text-xs" aria-live="polite">
-          {slipped
-            ? "Missed it, so it moves up the path."
-            : "Mastered earlier, but practice can change that."}
-        </p>
+      <div className="flex justify-end">
         <Button size="sm" variant="secondary" onClick={toggle}>
           {slipped ? "Reset" : "Miss a question"}
         </Button>

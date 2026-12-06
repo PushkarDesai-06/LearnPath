@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ChevronDown, MessageCircleQuestionMark } from "lucide-react";
+import { ChevronDown, MessageCircleQuestionMark } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,

@@ -1,7 +1,7 @@
 import { ScrollReveal } from "./ScrollReveal";
 
-const WEEKS = 12;
-const DAYS = 7;
+const WEEKS = 64;
+const DAYS = 4;
 const OPACITY = [0.07, 0.25, 0.45, 0.7, 1] as const;
 
 function levelAt(week: number, day: number) {
@@ -9,14 +9,18 @@ function levelAt(week: number, day: number) {
   return week < 3 ? Math.min(raw, 1) : raw;
 }
 
-/** Decorative, deterministic activity grid that fills in column by column. */
+/** Decorative activity strip, wider than any card, faded out at the right edge. */
 export function Heatmap() {
   return (
-    <ScrollReveal reveal={false} threshold={0.5}>
+    <ScrollReveal
+      reveal={false}
+      threshold={0.5}
+      className="overflow-hidden contain-inline-size mask-r-from-60%"
+    >
       <div
         aria-hidden
-        className="grid grid-flow-col grid-rows-7 gap-[3px]"
-        style={{ gridTemplateColumns: `repeat(${WEEKS}, minmax(0, 1fr))` }}
+        className="grid w-max grid-flow-col grid-rows-4 gap-[3px]"
+        style={{ gridTemplateColumns: `repeat(${WEEKS}, 0.75rem)` }}
       >
         {Array.from({ length: WEEKS * DAYS }, (_, index) => {
           const week = Math.floor(index / DAYS);
@@ -24,10 +28,10 @@ export function Heatmap() {
           return (
             <span
               key={index}
-              className="lp-cell bg-foreground aspect-square rounded-[3px]"
+              className="lp-cell bg-foreground aspect-square rounded-[2px]"
               style={
                 {
-                  "--c": week,
+                  "--c": week / 2,
                   "--o": OPACITY[levelAt(week, day)],
                 } as React.CSSProperties
               }
@@ -35,9 +39,6 @@ export function Heatmap() {
           );
         })}
       </div>
-      <p className="text-muted-foreground mt-2 text-xs">
-        Illustration of twelve weeks of review activity.
-      </p>
     </ScrollReveal>
   );
 }

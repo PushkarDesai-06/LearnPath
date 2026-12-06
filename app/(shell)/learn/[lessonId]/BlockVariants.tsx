@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, FlaskConical, Footprints, Lightbulb, Sparkles, Sprout, type LucideIcon } from "lucide-react";
+import { Check, FlaskConical, Footprints, Lightbulb, Sparkles, Sprout, type IconComponent } from "@/components/icons";
 import { api, ApiClientError } from "@/lib/client/api";
 import { Button } from "@/components/ui/button";
 import {
@@ -26,7 +26,7 @@ const POLL_TIMEOUT_MS = 2 * 60 * 1000;
 /** Menu wording, the shorter tab label, and a one line promise of what you get. */
 const STYLE_LABELS: Record<
   VariantStyle,
-  { menu: string; tab: string; description: string; Icon: LucideIcon }
+  { menu: string; tab: string; description: string; Icon: IconComponent }
 > = {
   simpler: {
     menu: "Simpler",

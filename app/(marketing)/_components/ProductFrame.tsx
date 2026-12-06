@@ -1,4 +1,4 @@
-import { Layers, LayoutDashboard, MessagesSquare } from "lucide-react";
+import { Layers, LayoutDashboard, MessagesSquare } from "@/components/icons";
 import { LogoTile } from "@/components/brand/Logo";
 import { FlameIcon } from "@/components/icons/animated";
 import { MasteryRing } from "@/components/MasteryRing";
@@ -42,6 +42,7 @@ export function ProductFrame() {
       aria-hidden
       className="lp-frame border-border-strong from-surface-1 to-background pointer-events-none relative mx-auto h-[340px] w-full max-w-5xl overflow-hidden rounded-t-2xl border border-b-0 bg-linear-to-b text-left select-none sm:h-[430px] [mask-image:linear-gradient(to_bottom,#000_72%,transparent)]"
     >
+      <span className="lp-frame-edge absolute inset-x-0 top-0 z-10 h-px" />
       <div className="grid h-full grid-cols-1 sm:grid-cols-[200px_1fr]">
         <aside className="bg-sidebar border-border hidden flex-col gap-4 border-r p-3 sm:flex">
           <div className="flex items-center gap-2 px-1">
@@ -56,7 +57,9 @@ export function ProductFrame() {
                 key={label}
                 className={cn(
                   "flex items-center gap-2 rounded-md px-2 py-1.5 text-xs font-medium",
-                  active ? "bg-active text-foreground" : "text-muted-foreground",
+                  active
+                    ? "bg-active text-foreground"
+                    : "text-muted-foreground",
                 )}
               >
                 <Icon className="size-3.5" />

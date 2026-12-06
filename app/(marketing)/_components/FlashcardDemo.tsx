@@ -34,7 +34,7 @@ export function FlashcardDemo() {
         onClick={() => {
           if (lastInput.current !== "mouse") setFlipped((value) => !value);
         }}
-        className="lp-flip-inner block h-28 w-full rounded-xl text-left outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
+        className="lp-flip-inner block h-24 w-full rounded-xl text-left outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
       >
         <span className="lp-face lp-face-front bg-surface-1 border-border-strong absolute inset-0 flex flex-col justify-between rounded-xl border p-3.5">
           <span className="text-[13px] font-medium">{FRONT}</span>

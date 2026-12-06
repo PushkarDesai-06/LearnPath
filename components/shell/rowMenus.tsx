@@ -19,7 +19,7 @@ import {
   X,
   SquareArrowOutUpRight,
   LayoutDashboard,
-} from "lucide-react";
+} from "@/components/icons";
 import type { ShellLessonLink } from "@/lib/data/types";
 
 /**

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight } from "@/components/icons";
 import type { ReactNode } from "react";
 import { MobileSidebarTrigger } from "@/components/shell/MobileSidebarTrigger";
 import { cn } from "@/lib/utils";

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Layers } from "lucide-react";
+import { Layers } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { ChevronIcon } from "@/components/icons/animated";
 import { ResetLessonDialog } from "@/components/shell/ResetLessonDialog";

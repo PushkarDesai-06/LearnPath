@@ -1,4 +1,4 @@
-export type { AnimatedIconProps } from "./base"
+export type { AnimatedIconProps } from "./base";
 export {
   PlusIcon,
   PinIcon,
@@ -10,4 +10,4 @@ export {
   ThemeIcon,
   SidebarToggleIcon,
   SearchIcon,
-} from "./icons"
+} from "./icons";
