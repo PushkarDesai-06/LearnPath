@@ -80,6 +80,11 @@ export function PathDemo() {
           );
         })}
       </ul>
+      <p className="sr-only" aria-live="polite">
+        {slipped
+          ? "Handling missing values needs review and moved up to second on the path."
+          : "Handling missing values is mastered and back in fifth place on the path."}
+      </p>
       <div className="flex justify-end">
         <Button size="sm" variant="secondary" onClick={toggle}>
           {slipped ? "Reset" : "Miss a question"}

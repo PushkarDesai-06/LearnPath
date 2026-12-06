@@ -47,7 +47,7 @@ export function Hero() {
         <div className="relative mt-14 w-full sm:mt-20">
           <div
             aria-hidden
-            className="lp-horizon absolute inset-x-[8%] -top-16 h-48"
+            className="lp-horizon pointer-events-none absolute inset-x-[8%] -top-16 h-48"
           />
           <ProductFrame />
         </div>

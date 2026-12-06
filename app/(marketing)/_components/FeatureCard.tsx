@@ -78,8 +78,9 @@ export function FeatureCard({
           id={bodyId}
           inert={collapsed}
           className={cn(
-            "grid flex-1 grid-cols-[minmax(0,1fr)] transition-[grid-template-rows] duration-(--dur-slow) ease-(--ease-out) motion-reduce:transition-none",
+            "grid flex-1 grid-cols-[minmax(0,1fr)] transition-[grid-template-rows,visibility] duration-(--dur-slow) ease-(--ease-out) motion-reduce:transition-none",
             "grid-rows-[0fr] group-data-[open=true]:grid-rows-[1fr] md:grid-rows-[1fr]",
+            "max-md:invisible group-data-[open=true]:visible",
           )}
         >
           <div className="flex min-h-0 flex-col gap-4 overflow-hidden md:overflow-visible">
