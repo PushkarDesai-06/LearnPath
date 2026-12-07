@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useState } from "react";
-import { CircleAlert, Eye, EyeOff } from "lucide-react";
+import { CircleAlert, Eye, EyeOff } from "@/components/icons";
 import { toast } from "sonner";
 import { loginAction, signupAction, type AuthFormState } from "@/lib/auth/actions";
 import { Button } from "@/components/ui/button";

@@ -11,7 +11,7 @@ import {
   menuShortcut,
 } from "@/components/ui/menu-styles"
 import { ContextMenu as ContextMenuPrimitive } from "radix-ui"
-import { ChevronRightIcon, CheckIcon } from "lucide-react"
+import { ChevronRightIcon, CheckIcon } from "@/components/icons"
 
 function ContextMenu({
   ...props

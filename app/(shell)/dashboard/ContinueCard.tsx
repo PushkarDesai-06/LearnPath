@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { CircleCheck } from "lucide-react";
+import { CircleCheck } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { ArrowRightIcon } from "@/components/icons/animated";
 import { StatusIcon, type StatusIconStatus } from "@/components/StatusIcon";

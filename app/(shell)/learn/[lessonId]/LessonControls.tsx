@@ -10,7 +10,11 @@ import {
   type ReactNode,
 } from "react";
 import Link from "next/link";
-import { ChevronLeft, ChevronRight, MoreHorizontal } from "lucide-react";
+import {
+  CircleChevronLeft,
+  CircleChevronRight,
+  MoreHorizontal,
+} from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -47,7 +51,8 @@ const LessonControlsContext = createContext<LessonControlsValue | null>(null);
 
 function useLessonControls() {
   const value = useContext(LessonControlsContext);
-  if (!value) throw new Error("Lesson controls must sit inside LessonControlsProvider");
+  if (!value)
+    throw new Error("Lesson controls must sit inside LessonControlsProvider");
   return value;
 }
 
@@ -108,7 +113,10 @@ export function LessonControlsProvider({
         },
       ).filter(
         (entry) =>
-          !(entry.type === "link" && (entry.id === "open" || entry.id === "focus")),
+          !(
+            entry.type === "link" &&
+            (entry.id === "open" || entry.id === "focus")
+          ),
       ),
     [actions, curriculumId, lesson, lessonId, masteryScore, pinned, togglePin],
   );
@@ -140,7 +148,8 @@ function NeighborButton({
   neighbor: LessonNeighbor | null;
   direction: "previous" | "next";
 }) {
-  const Icon = direction === "previous" ? ChevronLeft : ChevronRight;
+  const Icon =
+    direction === "previous" ? CircleChevronLeft : CircleChevronRight;
   const prefix = direction === "previous" ? "Previous" : "Next";
   const enabled = neighbor !== null && !neighbor.locked;
   const label = !neighbor

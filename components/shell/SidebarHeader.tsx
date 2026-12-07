@@ -12,7 +12,7 @@ import {
   Sun,
   SunMoon,
   SquarePen,
-} from "lucide-react";
+} from "@/components/icons";
 import { toast } from "sonner";
 import { logoutAction } from "@/lib/auth/actions";
 import { Button } from "@/components/ui/button";

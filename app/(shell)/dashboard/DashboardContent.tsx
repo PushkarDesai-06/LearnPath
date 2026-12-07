@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { Layers, MessageCircleQuestionMark, Route } from "lucide-react";
+import { Layers, MessageCircleQuestionMark, Route } from "@/components/icons";
 import { getDashboard } from "@/lib/data/progress";
 import { getShellData } from "@/lib/data/shell";
 import { readTimeZone } from "@/lib/server/timezone";

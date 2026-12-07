@@ -1,14 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { Check } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Check, RotateCcw } from "@/components/icons";
 import { cn } from "@/lib/utils";
 
 const OPTIONS = [
-  { label: 'sales["region"].sum()', level: 0.26 },
-  { label: 'sales.groupby("region").sum()', level: 0.68 },
-  { label: 'sales.sort_values("region")', level: 0.26 },
+  { label: "Sort the rows by region", level: 0.26 },
+  { label: "Group by region, then sum", level: 0.68 },
   { label: "I don't know", level: 0.3 },
 ] as const;
 const CORRECT = 1;
@@ -27,7 +25,7 @@ export function QuizDemo() {
   return (
     <div className="bg-surface-2 border-border flex flex-col gap-3 rounded-xl border p-3.5">
       <p className="text-[13px] font-medium">
-        Which call returns one row per region?
+        How do you get one sales total per region?
       </p>
       <div role="group" aria-label="Answers" className="flex flex-col gap-1.5">
         {OPTIONS.map((option, index) => {
@@ -40,7 +38,7 @@ export function QuizDemo() {
               aria-pressed={isPicked}
               onClick={() => setPicked(index)}
               className={cn(
-                "flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-left font-mono text-xs transition-[background-color,color] duration-(--dur-fast) outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground",
+                "flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition-[background-color,color] duration-(--dur-fast) outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground",
                 "bg-surface-1 shadow-[inset_0_0_0_1px_var(--border-strong)] enabled:hover:bg-hover",
                 isPicked && "bg-active font-medium",
                 picked !== null && !isPicked && "text-muted-foreground",
@@ -58,10 +56,20 @@ export function QuizDemo() {
       </div>
 
       <div className="flex flex-col gap-1.5" aria-live="polite">
-        <div className="flex items-baseline justify-between text-xs">
+        <div className="flex h-5 items-center justify-between text-xs">
           <span className="text-muted-foreground">Level estimate</span>
-          <span className="font-medium">
+          <span className="flex items-center gap-1.5 font-medium">
             {picked === null ? "Starting point" : bandFor(level)}
+            {picked !== null && (
+              <button
+                type="button"
+                aria-label="Try again"
+                onClick={() => setPicked(null)}
+                className="text-muted-foreground hover:text-foreground hover:bg-hover flex size-5 items-center justify-center rounded-md transition-colors duration-(--dur-fast) outline-none focus-visible:outline-2 focus-visible:outline-foreground"
+              >
+                <RotateCcw className="size-3" />
+              </button>
+            )}
           </span>
         </div>
         <div
@@ -73,21 +81,6 @@ export function QuizDemo() {
             style={{ transform: `scaleX(${level})` }}
           />
         </div>
-      </div>
-
-      <div className="flex h-[26px] items-center justify-between">
-        <span className="text-muted-foreground text-xs">
-          {picked === null
-            ? "Pick an answer to move the estimate."
-            : picked === CORRECT
-              ? "Correct, the estimate moves up."
-              : "Not quite, the estimate moves down."}
-        </span>
-        {picked !== null && (
-          <Button size="sm" variant="ghost" onClick={() => setPicked(null)}>
-            Try again
-          </Button>
-        )}
       </div>
     </div>
   );

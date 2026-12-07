@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
-import { Clock } from "lucide-react";
+import { Clock } from "@/components/icons";
 import { PinIcon } from "@/components/icons/animated";
 import {
   AnimatedHeight,

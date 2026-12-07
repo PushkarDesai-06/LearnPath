@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { Archive, BookOpen, Layers, LayoutGrid, List } from "lucide-react";
+import { Archive, BookOpen, Layers, LayoutGrid, List } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import {
   Empty,

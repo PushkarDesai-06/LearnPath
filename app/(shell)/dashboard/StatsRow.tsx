@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { BookCheck, Clock, Layers } from "lucide-react";
+import { BookCheck, Clock, Layers } from "@/components/icons";
 import {
   Tooltip,
   TooltipContent,

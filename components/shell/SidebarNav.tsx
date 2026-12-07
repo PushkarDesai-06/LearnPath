@@ -1,6 +1,6 @@
 "use client";
 
-import { Home, Layers, LayoutGrid, MessageCircleQuestionMark } from "lucide-react";
+import { Home, Layers, LayoutGrid, MessageCircleQuestionMark } from "@/components/icons";
 import { Kbd } from "@/components/ui/kbd";
 import { SearchIcon } from "@/components/icons/animated";
 import {

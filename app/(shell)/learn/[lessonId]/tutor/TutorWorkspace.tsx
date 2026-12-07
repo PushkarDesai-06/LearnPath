@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, type ReactNode, type Ref } from "react";
-import { ChevronUp, GraduationCap, MessageCircleQuestionMark } from "lucide-react";
+import { ChevronUp, GraduationCap, MessageCircleQuestionMark } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { TypingBars } from "@/components/chat/ChatParts";

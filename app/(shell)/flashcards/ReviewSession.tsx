@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { api, ApiClientError } from "@/lib/client/api";
-import { ArrowUpRight, MoreHorizontal, Trash2 } from "lucide-react";
+import { ArrowUpRight, MoreHorizontal, Trash2 } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import {
   AlertDialog,

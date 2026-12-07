@@ -30,7 +30,7 @@ import {
   Search,
   Settings,
   SunMoon,
-} from "lucide-react";
+} from "@/components/icons";
 import {
   Dialog,
   DialogContent,

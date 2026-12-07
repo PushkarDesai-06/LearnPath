@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, GraduationCap } from "lucide-react";
+import { ArrowLeft, GraduationCap } from "@/components/icons";
 import { requireUserOrRedirect } from "@/lib/auth/current";
 import { readLessonView } from "@/lib/data/lesson";
 import type { LessonBlockDTO, LessonDTO, ShellTopic } from "@/lib/data/types";

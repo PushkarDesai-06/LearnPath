@@ -1,31 +1,29 @@
-import { BookOpen, Flag, Layers, Pencil, RefreshCw } from "lucide-react";
+import type { CSSProperties } from "react";
 import { ScrollReveal } from "./ScrollReveal";
+import {
+  GoalIllustration,
+  LevelIllustration,
+  PathIllustration,
+} from "./StepIllustrations";
 
 const STEPS = [
   {
-    title: "Describe",
-    icon: Pencil,
-    text: "Say what you want to learn. Follow-up questions sharpen a vague goal.",
+    title: "Say what you want to learn",
+    text: "Type a goal in your own words. A couple of quick questions make it specific.",
+    Illustration: GoalIllustration,
+    tint: "var(--lp-tint-1)",
   },
   {
-    title: "Assess",
-    icon: Flag,
-    text: "A short adaptive quiz finds your level, with an honest I don't know option.",
+    title: "Show what you already know",
+    text: "A short quiz finds your starting point, so you never sit through things you know.",
+    Illustration: LevelIllustration,
+    tint: "var(--lp-tint-2)",
   },
   {
-    title: "Path",
-    icon: Layers,
-    text: "A curriculum is written for that level and ordered by prerequisite.",
-  },
-  {
-    title: "Learn",
-    icon: BookOpen,
-    text: "Lessons are written for you, with practice that grades as you answer.",
-  },
-  {
-    title: "Adapt",
-    icon: RefreshCw,
-    text: "Every answer moves your mastery. The path skips, reorders and revisits.",
+    title: "Learn on a path that keeps up",
+    text: "Lessons are written for your level. As you improve, the path skips ahead or circles back.",
+    Illustration: PathIllustration,
+    tint: "var(--lp-tint-3)",
   },
 ] as const;
 
@@ -34,50 +32,44 @@ export function HowItWorks() {
     <section
       id="how-it-works"
       aria-labelledby="how-heading"
-      className="lp-anchor mx-auto w-full max-w-6xl px-4 pt-24 sm:pt-32"
+      className="lp-anchor lp-band lp-band-spot py-20 sm:py-24"
     >
-      <ScrollReveal className="mx-auto max-w-xl text-center">
-        <h2 id="how-heading" className="h-display text-3xl sm:text-4xl">
-          From a vague goal to a working path
-        </h2>
-        <p className="text-muted-foreground mt-3 text-[15px]">
-          Five steps, and the last one never stops.
-        </p>
-      </ScrollReveal>
+      <div className="mx-auto w-full max-w-6xl px-4">
+        <ScrollReveal className="mx-auto max-w-xl text-center">
+          <h2
+            id="how-heading"
+            className="h-display lp-gradient-text text-3xl sm:text-4xl"
+          >
+            From a goal to a plan in minutes
+          </h2>
+          <p className="text-muted-foreground mt-3 text-[15px]">
+            No syllabus to pick and no level to guess.
+          </p>
+        </ScrollReveal>
 
-      <ScrollReveal reveal={false} threshold={0.35} className="mt-14">
-        <ol className="relative grid gap-8 md:grid-cols-5 md:gap-4">
-          <span
-            aria-hidden
-            className="bg-border-strong absolute top-4 bottom-4 left-4 w-px md:top-4 md:right-[10%] md:bottom-auto md:left-[10%] md:h-px md:w-auto"
-          />
-          <span
-            aria-hidden
-            className="lp-line bg-foreground absolute top-4 bottom-4 left-4 w-px md:top-4 md:right-[10%] md:bottom-auto md:left-[10%] md:h-px md:w-auto"
-          />
-          {STEPS.map(({ title, icon: Icon, text }, index) => (
-            <li
-              key={title}
-              className="relative flex gap-4 md:flex-col md:items-center md:gap-3 md:text-center"
-            >
-              <span className="bg-surface-1 border-border-strong text-foreground relative flex size-8 shrink-0 items-center justify-center rounded-full border">
-                <Icon className="size-4" aria-hidden />
-              </span>
-              <div>
-                <h3 className="text-sm font-semibold">
-                  <span className="text-faint mr-1.5 font-mono text-xs tabular-nums">
-                    {index + 1}
-                  </span>
-                  {title}
-                </h3>
-                <p className="text-muted-foreground mt-1 text-[13px] leading-relaxed">
-                  {text}
-                </p>
-              </div>
+        <ol className="mt-12 grid gap-4 md:grid-cols-3">
+          {STEPS.map(({ title, text, Illustration, tint }, index) => (
+            <li key={title}>
+              <ScrollReveal delay={index * 100} className="h-full">
+                <article className="lp-card border-border flex h-full flex-col overflow-hidden rounded-2xl border">
+                  <div
+                    className="lp-illo border-border border-b px-4 pt-4 pb-2 md:px-5 md:pt-5 md:pb-3"
+                    style={{ "--lp-illo-tint": tint } as CSSProperties}
+                  >
+                    <Illustration />
+                  </div>
+                  <div className="flex flex-col gap-2 p-4 md:p-5">
+                    <h3 className="text-base font-semibold">{title}</h3>
+                    <p className="text-muted-foreground text-[13px] leading-relaxed">
+                      {text}
+                    </p>
+                  </div>
+                </article>
+              </ScrollReveal>
             </li>
           ))}
         </ol>
-      </ScrollReveal>
+      </div>
     </section>
   );
 }

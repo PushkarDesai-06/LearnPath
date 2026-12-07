@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Download, Layers } from "lucide-react";
+import { Download, Layers } from "@/components/icons";
 import { getFlashcardsPage } from "@/lib/data/flashcards";
 import { formatInterval } from "@/lib/domain/flashcards";
 import { Button } from "@/components/ui/button";

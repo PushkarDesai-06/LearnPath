@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowUpRight, Layers } from "lucide-react";
+import { ArrowUpRight, Layers } from "@/components/icons";
 import { StatusIcon } from "@/components/StatusIcon";
 import { api, ApiClientError } from "@/lib/client/api";
 import { Button } from "@/components/ui/button";

@@ -1,7 +1,7 @@
-import { BookOpen, FlaskConical, Lightbulb, SquareCode, type LucideIcon } from "lucide-react";
+import { BookOpen, FlaskConical, Lightbulb, SquareCode, type IconComponent } from "@/components/icons";
 import type { LessonBlockDTO } from "@/lib/data/types";
 
-const KIND_LABELS: Partial<Record<LessonBlockDTO["kind"], { label: string; Icon: LucideIcon }>> = {
+const KIND_LABELS: Partial<Record<LessonBlockDTO["kind"], { label: string; Icon: IconComponent }>> = {
   text: { label: "Concept", Icon: BookOpen },
   analogy: { label: "Analogy", Icon: Lightbulb },
   example: { label: "Example", Icon: FlaskConical },
@@ -16,7 +16,7 @@ export function BlockLabel({
 }: {
   kind?: LessonBlockDTO["kind"];
   label?: string;
-  Icon?: LucideIcon;
+  Icon?: IconComponent;
 }) {
   const known = kind ? KIND_LABELS[kind] : undefined;
   const text = label ?? known?.label;

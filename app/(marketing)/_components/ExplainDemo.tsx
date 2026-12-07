@@ -35,10 +35,7 @@ export function ExplainDemo() {
       <p
         key={current.id}
         aria-live="polite"
-        className={cn(
-          "min-h-[84px] text-[13px] leading-relaxed animate-in fade-in-0 duration-200 motion-reduce:animate-none",
-          current.id === "example" && "font-mono text-xs",
-        )}
+        className="min-h-[84px] text-[13px] leading-relaxed animate-in fade-in-0 duration-200 motion-reduce:animate-none"
       >
         {current.text}
       </p>

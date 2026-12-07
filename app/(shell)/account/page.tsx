@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, Plus } from "lucide-react";
+import { ArrowRight, Plus } from "@/components/icons";
 import { requireUserOrRedirect } from "@/lib/auth/current";
 import { listTopics } from "@/lib/data/topics";
 import { initials } from "@/lib/format";

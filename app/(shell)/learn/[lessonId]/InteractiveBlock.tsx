@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { MousePointerClick } from "lucide-react";
+import { MousePointerClick } from "@/components/icons";
 import { api, isTransientError } from "@/lib/client/api";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StatusIcon } from "@/components/StatusIcon";

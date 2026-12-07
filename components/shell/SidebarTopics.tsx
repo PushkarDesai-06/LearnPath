@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Archive } from "lucide-react";
+import { Archive } from "@/components/icons";
 import { MasteryRing } from "@/components/MasteryRing";
 import { StatusIcon, type StatusIconStatus } from "@/components/StatusIcon";
 import { ChevronIcon, PlusIcon } from "@/components/icons/animated";
